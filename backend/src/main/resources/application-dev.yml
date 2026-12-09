@@ -1,21 +1,29 @@
 spring:
-
   config:
     import: optional:file:.env[.properties]
 
   application:
     name: ${APP_NAME}
 
+  ai:
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          options:
+            model: gemini-3.5-flash-lite
+            temperature: 0.2
+
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
-
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
       connection-timeout: 30000
+      initialization-fail-timeout: -1 
 
   data:
     redis:
@@ -26,21 +34,15 @@ spring:
 
   jpa:
     open-in-view: false
-
     hibernate:
       ddl-auto: validate
-
     show-sql: true
-
     properties:
       hibernate:
         format_sql: true
 
   flyway:
-    baseline-on-migrate: true
-    baseline-version: 23
-
-   
+    enabled: true
 
 sendgrid:
   api-key: ${SENDGRID_API_KEY}
@@ -50,7 +52,6 @@ app:
     email: ${SUPER_ADMIN_EMAIL}
     password: ${SUPER_ADMIN_PASSWORD}
     phone: ${SUPER_ADMIN_PHONE}
-  
   mail:
     from: ${MAIL_FROM}
 
@@ -59,24 +60,26 @@ jwt:
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION}
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION}
 
-
 razorpay:
   key-id: ${RAZORPAY_KEY_ID}
   key-secret: ${RAZORPAY_KEY_SECRET}
   webhook-secret: ${RAZORPAY_WEBHOOK_SECRET}
-
 
 cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME}
   api-key: ${CLOUDINARY_API_KEY}
   api-secret: ${CLOUDINARY_API_SECRET}
 
-
 logging:
   level:
     root: INFO
     org.hibernate.SQL: WARN
 
-
 server:
   port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
