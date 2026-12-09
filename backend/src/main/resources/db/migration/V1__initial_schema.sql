@@ -51,7 +51,7 @@ CREATE TABLE doctors (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Appointments Table (This is what V3 needs!)
+-- Appointments Table
 CREATE TABLE appointments (
     id BIGSERIAL PRIMARY KEY,
     patient_id BIGINT REFERENCES patients(id),
@@ -65,10 +65,23 @@ CREATE TABLE appointments (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Bills Table (V3 needs this!)
+CREATE TABLE bills (
+    id BIGSERIAL PRIMARY KEY,
+    patient_id BIGINT REFERENCES patients(id),
+    appointment_id BIGINT REFERENCES appointments(id),
+    total_amount DECIMAL(10,2) NOT NULL,
+    status VARCHAR(50) NOT NULL,
+    deleted_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Payments Table
 CREATE TABLE payments (
     id BIGSERIAL PRIMARY KEY,
     appointment_id BIGINT REFERENCES appointments(id),
+    bill_id BIGINT REFERENCES bills(id),
     amount DECIMAL(10,2) NOT NULL,
     status VARCHAR(50) NOT NULL,
     payment_method VARCHAR(50),
@@ -87,25 +100,13 @@ CREATE TABLE notifications (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Notification Deliveries Table (V4 needs this)
+-- Notification Deliveries Table
 CREATE TABLE notification_deliveries (
     id BIGSERIAL PRIMARY KEY,
     notification_id BIGINT REFERENCES notifications(id),
     channel VARCHAR(50) NOT NULL,
     status VARCHAR(50) NOT NULL,
     retry_count INT DEFAULT 0,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- Bills Table (V3 needs this!)
-CREATE TABLE bills (
-    id BIGSERIAL PRIMARY KEY,
-    patient_id BIGINT REFERENCES patients(id),
-    appointment_id BIGINT REFERENCES appointments(id),
-    total_amount DECIMAL(10,2) NOT NULL,
-    status VARCHAR(50) NOT NULL,
-    deleted_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

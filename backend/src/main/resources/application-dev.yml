@@ -43,6 +43,8 @@ spring:
 
   flyway:
     enabled: true
+    clean-disabled: false
+    clean-on-validation-error: true
 
 sendgrid:
   api-key: ${SENDGRID_API_KEY}
