@@ -42,12 +42,7 @@ spring:
         format_sql: true
 
   flyway:
-    baseline-on-migrate: true
-    baseline-version: 0
-    validate-on-migrate: false
-    repair-on-migrate: true
-    ignore-migration-patterns: 
-      - "*:missing"
+    enabled: true
 
 sendgrid:
   api-key: ${SENDGRID_API_KEY}
