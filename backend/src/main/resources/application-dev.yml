@@ -35,16 +35,14 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update # Flyway বন্ধ, তাই হাইবারনেট নিজেই টেবিল বানাবে
     show-sql: true
     properties:
       hibernate:
         format_sql: true
 
   flyway:
-    enabled: true
-    repair-on-migrate: true
-    validate-on-migrate: false
+    enabled: false # Flyway সম্পূর্ণ বন্ধ করে দেওয়া হলো
 
 sendgrid:
   api-key: ${SENDGRID_API_KEY}
