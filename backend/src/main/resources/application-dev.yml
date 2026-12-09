@@ -43,7 +43,7 @@ spring:
   flyway:
     baseline-on-migrate: true
     baseline-version: 0
-    ignore-missing-migrations: true # Added this to bypass the missing V1 script
+    ignore-migration-patterns: true # Added this to bypass the missing V1 script
 
 sendgrid:
   api-key: ${SENDGRID_API_KEY}
