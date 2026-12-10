@@ -1,5 +1,6 @@
 package com.medcore.common.exception;
 
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -115,6 +116,22 @@ public class GlobalExceptionHandler {
                         .success(false)
                         .errorCode("INTERNAL_SERVER_ERROR")
                         .message("Something went wrong. Please try again later.")
+                        .timestamp(LocalDateTime.now())
+                        .build());
+    }
+    
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ErrorResponse> handleConstraintViolation(
+            ConstraintViolationException ex) {
+
+        log.warn("AI response validation failed: {}", ex.getMessage());
+
+        return ResponseEntity
+                .status(HttpStatus.BAD_GATEWAY)
+                .body(ErrorResponse.builder()
+                        .success(false)
+                        .errorCode("AI_INVALID_RESPONSE")
+                        .message("AI generated an invalid response. Please try again.")
                         .timestamp(LocalDateTime.now())
                         .build());
     }
