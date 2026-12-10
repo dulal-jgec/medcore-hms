@@ -14,7 +14,7 @@ public class AiController {
     }
 
     @PostMapping("/chat")
-    public String chat(@Valid @RequestBody AiRequest request) {
+    public DepartmentResponse chat(@Valid @RequestBody AiRequest request) {
         return aiService.generateResponse(request.question());
     }
 }
