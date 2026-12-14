@@ -143,8 +143,15 @@ public class DoctorServiceImpl implements DoctorService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "doctorList", key = "'hospital=' + (#root.target.tenantContextService.getCurrentHospitalId() ?: 'super') + ':page=' + #p0 + ':size=' + #p1 + ':sortBy=' + #p2 + ':sortDir=' + #p3", unless = "#result == null || #result.data == null")
-    public ApiResponse<PageResponse<DoctorResponse>> getAllDoctors(int page, int size, String sortBy, String sortDir) {
+    @Cacheable(
+    	    cacheNames = "doctorList",
+    	    key = "'hospital=' + @tenantContextService.getCurrentHospitalId()"
+    	        + " + ':page=' + #p0"
+    	        + " + ':size=' + #p1"
+    	        + " + ':sortBy=' + #p2"
+    	        + " + ':sortDir=' + #p3",
+    	    unless = "#result == null || #result.data == null"
+    	)    public ApiResponse<PageResponse<DoctorResponse>> getAllDoctors(int page, int size, String sortBy, String sortDir) {
         Long hospitalId = tenantContextService.getCurrentHospitalId();
 
         if (page < 0) throw new BusinessException("Page must be greater than or equal to 0");
