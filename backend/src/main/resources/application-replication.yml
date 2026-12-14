@@ -1,0 +1,41 @@
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/medcore_replication
+    username: admin
+    password: ${LAB_DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+  data:
+    redis:
+      host: localhost
+      port: 6380
+      username: default
+      password: ${LAB_REDIS_PASSWORD:}
+      database: 1
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+  flyway:
+    enabled: false
+
+app:
+  scheduling:
+    enabled: true
+
+  datasource:
+    replica:
+      url: jdbc:postgresql://localhost:5434/medcore_replication
+      username: admin
+      password: ${LAB_DB_PASSWORD}
+      driver-class-name: org.postgresql.Driver
+
+      hikari:
+        maximum-pool-size: 5
+        minimum-idle: 1
+        connection-timeout: 2000
+        validation-timeout: 1000
+        initialization-fail-timeout: -1
+        read-only: true
