@@ -7,11 +7,11 @@ import lombok.Getter;
 @Builder
 public class SuperAdminDashboardResponse {
 
-    private long totalHospitals;
+	private long totalHospitals;
 
-    private long activeHospitals;
+	private long activeHospitals;
 
-    private long inactiveHospitals;
+	private long inactiveHospitals;
 
-    private long deletedHospitals;
+	private long deletedHospitals;
 }
