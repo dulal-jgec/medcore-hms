@@ -6,6 +6,10 @@ spring:
   application:
     name: ${APP_NAME}
 
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
+
   ai:
     google:
       genai:
@@ -56,6 +60,12 @@ sendgrid:
   api-key: ${SENDGRID_API_KEY}
 
 app:
+  vectorstore:
+    datasource:
+      url: ${VECTOR_DB_URL}
+      username: ${VECTOR_DB_USERNAME}
+      password: ${VECTOR_DB_PASSWORD}
+
   super-admin:
     email: ${SUPER_ADMIN_EMAIL}
     password: ${SUPER_ADMIN_PASSWORD}

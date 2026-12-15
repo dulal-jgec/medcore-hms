@@ -1,0 +1,41 @@
+package com.medcore.backend.ai;
+
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.pgvector.PgVectorStore;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+@Configuration
+@Profile("dev")
+public class VectorStoreConfig {
+
+    @Bean
+    public VectorStore vectorStore(
+            EmbeddingModel embeddingModel,
+            @Value("${app.vectorstore.datasource.url}") String url,
+            @Value("${app.vectorstore.datasource.username}") String username,
+            @Value("${app.vectorstore.datasource.password}") String password) {
+
+        DriverManagerDataSource dataSource =
+                new DriverManagerDataSource();
+
+        dataSource.setDriverClassName("org.postgresql.Driver");
+        dataSource.setUrl(url);
+        dataSource.setUsername(username);
+        dataSource.setPassword(password);
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+
+        return PgVectorStore.builder(jdbcTemplate, embeddingModel)
+                .dimensions(3072)
+                .distanceType(PgVectorStore.PgDistanceType.COSINE_DISTANCE)
+                .indexType(PgVectorStore.PgIndexType.NONE)
+                .initializeSchema(true)
+                .build();
+    }
+}
