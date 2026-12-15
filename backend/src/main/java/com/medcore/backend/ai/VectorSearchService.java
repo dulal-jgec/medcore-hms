@@ -2,17 +2,22 @@ package com.medcore.backend.ai;
 
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.SearchRequest;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.ai.vectorstore.SearchRequest;
-import org.springframework.ai.document.Document;
-
 @Service
 @Profile("dev")
+@ConditionalOnProperty(
+    prefix = "app.vectorstore",
+    name = "enabled",
+    havingValue = "true",
+    matchIfMissing = true
+)
 public class VectorSearchService {
 
     private final VectorStore vectorStore;
@@ -48,7 +53,7 @@ public class VectorSearchService {
 
         vectorStore.add(documents);
     }
-    
+
     public List<Document> search(String query) {
 
         SearchRequest request = SearchRequest.builder()
@@ -58,7 +63,7 @@ public class VectorSearchService {
 
         return vectorStore.similaritySearch(request);
     }
-    
+
     public List<Document> searchByHospital(
             String query, Long hospitalId) {
 
