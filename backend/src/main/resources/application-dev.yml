@@ -1,3 +1,4 @@
+
 spring:
   config:
     import: optional:file:.env[.properties]
@@ -30,7 +31,6 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
-
     hikari:
       maximum-pool-size: 10
       minimum-idle: 2
@@ -60,6 +60,11 @@ sendgrid:
   api-key: ${SENDGRID_API_KEY}
 
 app:
+  ai:
+    rag:
+      top-k: 2
+      similarity-threshold: 0.51
+
   vectorstore:
     datasource:
       url: ${VECTOR_DB_URL}

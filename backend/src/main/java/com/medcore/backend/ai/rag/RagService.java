@@ -32,7 +32,8 @@ public class RagService {
     private String retrieveContext(String question, Long hospitalId) {
 
         List<Document> documents =
-                vectorSearchService.searchByHospital(question, hospitalId);
+                vectorSearchService.searchPdfByHospital(question, hospitalId);
+         
 
         return documents.stream()
                 .map(Document::getText)
