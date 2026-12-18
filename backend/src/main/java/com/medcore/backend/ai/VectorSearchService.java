@@ -70,7 +70,7 @@ public class VectorSearchService {
         SearchRequest request = SearchRequest.builder()
                 .query(query)
                 .topK(2)
-                .similarityThreshold(0.6)
+                .similarityThreshold(0.51)
                 .filterExpression("hospitalId == " + hospitalId)
                 .build();
 
