@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 @Profile("dev")
@@ -19,6 +20,11 @@ import java.util.Map;
     matchIfMissing = true
 )
 public class VectorSearchService {
+	@Value("${app.ai.rag.top-k:2}")
+	private int topK;
+
+	@Value("${app.ai.rag.similarity-threshold:0.51}")
+	private double similarityThreshold;
 
     private final VectorStore vectorStore;
 
@@ -64,16 +70,30 @@ public class VectorSearchService {
         return vectorStore.similaritySearch(request);
     }
 
-    public List<Document> searchByHospital(
+    public List<Document> searchByHospital(String query, Long hospitalId) {
+
+    return vectorStore.similaritySearch(
+            SearchRequest.builder()
+                    .query(query)
+                    .topK(topK)
+                    .similarityThreshold(similarityThreshold)
+                    .filterExpression("hospitalId == " + hospitalId)
+                    .build()
+    );
+}
+    public List<Document> searchPdfByHospital(
             String query, Long hospitalId) {
 
-        SearchRequest request = SearchRequest.builder()
-                .query(query)
-                .topK(2)
-                .similarityThreshold(0.0)
-                .filterExpression("hospitalId == " + hospitalId)
-                .build();
-
-        return vectorStore.similaritySearch(request);
+        return vectorStore.similaritySearch(
+                SearchRequest.builder()
+                        .query(query)
+                        .topK(topK)
+                        .similarityThreshold(similarityThreshold)
+                        .filterExpression(
+                            "hospitalId == " + hospitalId +
+                            " && file_name != ''"
+                        )
+                        .build()
+        );
     }
 }
