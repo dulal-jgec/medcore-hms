@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+import org.springframework.ai.document.Document;
+import java.util.List;
 
 @Service
 @Profile("dev")
@@ -41,7 +43,7 @@ public class AdvisorRagService {
     }
 
     // Basic Advisor RAG
-    public String generateAnswer(String question, Long hospitalId) {
+    public RagResponse generateAnswer(String question, Long hospitalId) {
 
         QuestionAnswerAdvisor advisor =
                 QuestionAnswerAdvisor.builder(vectorStore)
@@ -55,9 +57,9 @@ public class AdvisorRagService {
                                         )
                                         .build()
                         )
-                        .build();
+                        .build(); 
 
-        return chatClient.prompt()
+        var response = chatClient.prompt()
                 .system("""
                         You are MedCore Hospital Operations Assistant.
                         Answer only using the retrieved context.
@@ -69,13 +71,41 @@ Always provide a complete sentence.
                         Do not provide medical diagnosis or treatment advice.
                         """)
                 .user(question)
-                .advisors(advisor)
+                .advisors(advisor) 
                 .call()
-                .content();
+                .chatClientResponse();
+        
+        Object retrieved = response.context()
+                .get("qa_retrieved_documents");
+
+        List<Document> documents = retrieved instanceof List<?> list
+                ? list.stream()
+                        .filter(Document.class::isInstance)
+                        .map(Document.class::cast)
+                        .toList()
+                : List.of();
+
+        System.out.println("Retrieved documents: " + documents.size());
+
+        String answer = response.chatResponse()
+                .getResult()
+                .getOutput()
+                .getText();
+
+        if (documents.isEmpty() ||
+                "The requested information is not available in the hospital documents."
+                        .equalsIgnoreCase(answer == null ? "" : answer.trim())) {
+
+            return new RagResponse(answer);
+        }
+
+        List<RagSource> sources = extractSources(documents);
+
+        return new RagResponse(answer, sources);
     }
 
     // Advanced Advisor RAG
-    public String generateAdvancedAnswer(
+    public RagResponse generateAdvancedAnswer(
             String question, Long hospitalId) {
 
         FilterExpressionBuilder builder =
@@ -103,7 +133,7 @@ Always provide a complete sentence.
                         )
                         .build();
 
-        return chatClient.prompt()
+        var response = chatClient.prompt()
                 .system("""
                         You are MedCore Hospital Operations Assistant.
                         Answer only using the retrieved context.
@@ -117,6 +147,49 @@ Always provide a complete sentence.
                 .user(question)
                 .advisors(advisor)
                 .call()
-                .content();
+                .chatClientResponse();
+
+        Object retrieved = response.context()
+                .get("rag_document_context");
+
+        List<Document> documents = retrieved instanceof List<?> list
+                ? list.stream()
+                        .filter(Document.class::isInstance)
+                        .map(Document.class::cast)
+                        .toList()
+                : List.of();
+
+        System.out.println("Advanced retrieved documents: "
+                + documents.size());
+
+        String answer = response.chatResponse()
+                .getResult()
+                .getOutput()
+                .getText();
+
+        if (documents.isEmpty() ||
+                "The requested information is not available in the hospital documents."
+                        .equalsIgnoreCase(answer == null ? "" : answer.trim())) {
+
+            return new RagResponse(answer);
+        }
+
+        List<RagSource> sources = extractSources(documents);
+
+        return new RagResponse(answer, sources);
+    }
+    
+    private List<RagSource> extractSources(List<Document> documents) {
+
+        return documents.stream()
+                .map(doc -> new RagSource(
+                        doc.getMetadata().get("documentId").toString(),
+                        doc.getMetadata().get("file_name").toString(),
+                        Integer.parseInt(
+                                doc.getMetadata().get("page_number").toString()
+                        )
+                ))
+                .distinct()
+                .toList();
     }
 }
