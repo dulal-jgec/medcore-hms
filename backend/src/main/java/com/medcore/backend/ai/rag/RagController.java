@@ -1,9 +1,15 @@
 package com.medcore.backend.ai.rag;
 
+import com.medcore.common.security.TenantContextService;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.medcore.backend.ai.AiRateLimitService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/ai/rag")
@@ -14,47 +20,71 @@ import org.springframework.web.bind.annotation.*;
         havingValue = "true",
         matchIfMissing = true
 )
+@RequiredArgsConstructor
+@PreAuthorize("""
+        hasAnyRole(
+            'HOSPITAL_ADMIN',
+            'DOCTOR',
+            'NURSE',
+            'RECEPTIONIST',
+            'LAB_TECHNICIAN',
+            'PHARMACIST',
+            'ACCOUNTANT',
+            'PATIENT'
+        )
+        """)
 public class RagController {
+	
+	
 
-	private final RagService ragService;
-	private final AdvisorRagService advisorRagService;
+    private final RagService ragService;
+    private final AdvisorRagService advisorRagService;
+    private final TenantContextService tenantContextService;
+    private final AiRateLimitService aiRateLimitService;
 
-	public RagController(
-	        RagService ragService,
-	        AdvisorRagService advisorRagService) {
+    @PostMapping("/chat")
+public RagResponse chat(
+        @Valid @RequestBody RagRequest request) {
 
-	    this.ragService = ragService;
-	    this.advisorRagService = advisorRagService;
-	}
+    checkRateLimit();
 
-	@PostMapping("/chat")
-	public RagResponse chat(
-	        @Valid @RequestBody RagRequest request) {
+    return ragService.generateAnswer(
+            request.question(),
+            tenantContextService.getCurrentHospitalId(),
+            request.conversationId()
+    );
+}
 
-	    return ragService.generateAnswer(
-	            request.question(),
-	            request.hospitalId(),
-	            request.conversationId()
-	    );
-	}
+@PostMapping("/advisor/chat")
+public RagResponse advisorChat(
+        @Valid @RequestBody RagRequest request) {
+
+    checkRateLimit();
+
+    return advisorRagService.generateAnswer(
+            request.question(),
+            tenantContextService.getCurrentHospitalId()
+    );
+}
+
+@PostMapping("/advanced/chat")
+public RagResponse advancedChat(
+        @Valid @RequestBody RagRequest request) {
+
+    checkRateLimit();
+
+    return advisorRagService.generateAdvancedAnswer(
+            request.question(),
+            tenantContextService.getCurrentHospitalId()
+    );
+}
     
-    @PostMapping("/advisor/chat")
-    public RagResponse advisorChat(
-            @Valid @RequestBody RagRequest request) {
-
-        return advisorRagService.generateAnswer(
-                request.question(),
-                request.hospitalId()
-        );
-    }
-    
-    @PostMapping("/advanced/chat")
-    public RagResponse advancedChat(
-            @Valid @RequestBody RagRequest request) {
-
-    	return advisorRagService.generateAdvancedAnswer(
-                request.question(),
-                request.hospitalId()
-        );
+    private void checkRateLimit() {
+        if (!aiRateLimitService.allowChat()) {
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "AI request limit exceeded. Try again later."
+            );
+        }
     }
 }
