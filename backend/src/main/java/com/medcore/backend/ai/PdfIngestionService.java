@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @Profile("dev")
@@ -33,19 +35,28 @@ public class PdfIngestionService {
 
     public List<Document> extractDocuments(Resource resource) {
 
-        PagePdfDocumentReader reader =
-                new PagePdfDocumentReader(resource);
+    PagePdfDocumentReader reader =
+            new PagePdfDocumentReader(resource);
 
-        return reader.get().stream()
-                .map(document -> new Document(
-                        document.getId(),
-                        document.getText()
-                                .replaceAll("[\\t ]+", " ")
-                                .trim(),
-                        document.getMetadata()
-                ))
-                .toList();
+    List<Document> documents = reader.get();
+
+    if (documents.size() > 20) {
+        throw new ResponseStatusException(
+                HttpStatus.PAYLOAD_TOO_LARGE,
+                "PDF must not exceed 20 pages."
+        );
     }
+
+    return documents.stream()
+            .map(document -> new Document(
+                    document.getId(),
+                    document.getText()
+                            .replaceAll("[\\t ]+", " ")
+                            .trim(),
+                    document.getMetadata()
+            ))
+            .toList();
+}
 
     public List<Document> splitDocuments(List<Document> documents) {
 
@@ -113,6 +124,13 @@ public class PdfIngestionService {
         List<Document> documents = extractDocuments(resource);
 
         List<Document> chunks = splitDocuments(documents);
+        
+        if (chunks.size() > 1000) {
+            throw new ResponseStatusException(
+                    HttpStatus.PAYLOAD_TOO_LARGE,
+                    "PDF must not exceed 100 text chunks."
+            );
+        }
 
         List<Document> enrichedChunks =
                 enrichMetadata(chunks, hospitalId);

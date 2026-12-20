@@ -16,6 +16,14 @@ spring:
       max-request-size: 6MB
 
   ai:
+    retry:
+      max-attempts: 3
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 4s
+      on-client-errors: false
+
     chat:
       memory:
         repository:
@@ -30,6 +38,7 @@ spring:
           options:
             model: gemini-3.5-flash-lite
             temperature: 0.2
+            max-output-tokens: 1024
 
         embedding:
           api-key: ${GEMINI_API_KEY}
@@ -73,6 +82,10 @@ sendgrid:
 
 app:
   ai:
+    rate-limit:
+      global-chat: 10
+      global-pdf: 2
+
     rag:
       top-k: 5
       similarity-threshold: 0.50
