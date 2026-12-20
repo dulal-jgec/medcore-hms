@@ -8,10 +8,6 @@ public record RagRequest(
         @Size(max = 2000)
         String question,
 
-        @NotNull
-        @Positive
-        Long hospitalId,
-
         @Size(max = 100)
         String conversationId
 

@@ -1,13 +1,21 @@
 package com.medcore.backend.ai;
 
+import com.medcore.common.security.TenantContextService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.ai.document.Document;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 @RestController
 @RequestMapping("/api/ai/pdf")
@@ -18,15 +26,13 @@ import java.util.List;
         havingValue = "true",
         matchIfMissing = true
 )
+@PreAuthorize("hasRole('HOSPITAL_ADMIN')")
+@RequiredArgsConstructor
 public class PdfIngestionController {
 
     private final PdfIngestionService pdfIngestionService;
-
-    public PdfIngestionController(
-            PdfIngestionService pdfIngestionService) {
-
-        this.pdfIngestionService = pdfIngestionService;
-    }
+    private final TenantContextService tenantContextService;
+    private final AiRateLimitService aiRateLimitService;
 
     @PostMapping(
             value = "/extract",
@@ -34,6 +40,8 @@ public class PdfIngestionController {
     )
     public List<Document> extractPdf(
             @RequestParam("file") MultipartFile file) {
+
+        validatePdf(file);
 
         return pdfIngestionService.extractDocuments(
                 file.getResource());
@@ -46,6 +54,8 @@ public class PdfIngestionController {
     public List<Document> chunkPdf(
             @RequestParam("file") MultipartFile file) {
 
+        validatePdf(file);
+
         List<Document> documents =
                 pdfIngestionService.extractDocuments(
                         file.getResource());
@@ -53,16 +63,66 @@ public class PdfIngestionController {
         return pdfIngestionService.splitDocuments(documents);
     }
 
-    // New endpoint
     @PostMapping(
             value = "/ingest",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
     public List<Document> ingestPdf(
-            @RequestParam("file") MultipartFile file,
-            @RequestParam("hospitalId") Long hospitalId) {
+            @RequestParam("file") MultipartFile file) {
+
+        if (!aiRateLimitService.allowPdfUpload()) {
+            throw new ResponseStatusException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "PDF upload limit exceeded. Try again later."
+            );
+        }
+
+        validatePdf(file);
+
+        Long hospitalId =
+                tenantContextService.getCurrentHospitalId();
 
         return pdfIngestionService.ingestPdf(
                 file.getResource(), hospitalId);
+    }
+
+    private void validatePdf(MultipartFile file) {
+
+        if (file.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "PDF file cannot be empty."
+            );
+        }
+
+        if (!MediaType.APPLICATION_PDF_VALUE
+                .equals(file.getContentType())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Only PDF files are allowed."
+            );
+        }
+
+        try (InputStream input = file.getInputStream()) {
+
+            byte[] header = input.readNBytes(5);
+
+            String signature = new String(
+                    header, StandardCharsets.US_ASCII);
+
+            if (!"%PDF-".equals(signature)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Invalid PDF file."
+                );
+            }
+
+        } catch (IOException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unable to read PDF file."
+            );
+        }
     }
 }

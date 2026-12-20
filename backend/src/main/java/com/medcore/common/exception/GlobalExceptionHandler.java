@@ -1,16 +1,18 @@
 package com.medcore.common.exception;
 
 import jakarta.validation.ConstraintViolationException;
+
 import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-
 import java.time.LocalDateTime;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
@@ -132,6 +134,34 @@ public class GlobalExceptionHandler {
                         .success(false)
                         .errorCode("AI_INVALID_RESPONSE")
                         .message("AI generated an invalid response. Please try again.")
+                        .timestamp(LocalDateTime.now())
+                        .build());
+    }
+    
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(
+            ResponseStatusException ex) {
+
+        return ResponseEntity
+                .status(ex.getStatusCode())
+                .body(ErrorResponse.builder()
+                        .success(false)
+                        .errorCode("HTTP_" + ex.getStatusCode().value())
+                        .message(ex.getReason())
+                        .timestamp(LocalDateTime.now())
+                        .build());
+    }
+    
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxUploadSize(
+            MaxUploadSizeExceededException ex) {
+
+        return ResponseEntity
+                .status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(ErrorResponse.builder()
+                        .success(false)
+                        .errorCode("FILE_TOO_LARGE")
+                        .message("Maximum allowed PDF size is 5 MB.")
                         .timestamp(LocalDateTime.now())
                         .build());
     }
