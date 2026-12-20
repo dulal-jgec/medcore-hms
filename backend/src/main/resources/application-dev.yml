@@ -68,8 +68,8 @@ sendgrid:
 app:
   ai:
     rag:
-      top-k: 2
-      similarity-threshold: 0.51
+      top-k: 5
+      similarity-threshold: 0.50
 
   vectorstore:
     datasource:
