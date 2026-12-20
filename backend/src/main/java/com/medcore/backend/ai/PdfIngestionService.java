@@ -49,9 +49,9 @@ public class PdfIngestionService {
 
     public List<Document> splitDocuments(List<Document> documents) {
 
-        TokenTextSplitter splitter = TokenTextSplitter.builder()
-                .withChunkSize(200)
-                .build();
+    	TokenTextSplitter splitter = TokenTextSplitter.builder()
+    	        .withChunkSize(100)
+    	        .build();
 
         List<Document> chunks = splitter.apply(documents);
         List<Document> result = new ArrayList<>();
@@ -68,7 +68,7 @@ public class PdfIngestionService {
                         previous.getMetadata().get("parent_document_id"),
                         current.getMetadata().get("parent_document_id"))) {
 
-                    String overlap = getLastWords(previous.getText(), 20);
+                    String overlap = getLastWords(previous.getText(), 10);
                     text = overlap + " " + text;
                 }
             }
