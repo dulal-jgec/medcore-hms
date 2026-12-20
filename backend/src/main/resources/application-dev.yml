@@ -11,6 +11,12 @@ spring:
       - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
 
   ai:
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+
     google:
       genai:
         api-key: ${GEMINI_API_KEY}
