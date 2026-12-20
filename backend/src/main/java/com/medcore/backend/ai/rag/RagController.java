@@ -27,15 +27,16 @@ public class RagController {
 	    this.advisorRagService = advisorRagService;
 	}
 
-    @PostMapping("/chat")
-public RagResponse chat(
-        @Valid @RequestBody RagRequest request) {
+	@PostMapping("/chat")
+	public RagResponse chat(
+	        @Valid @RequestBody RagRequest request) {
 
-    return ragService.generateAnswer(
-            request.question(),
-            request.hospitalId()
-    );
-}
+	    return ragService.generateAnswer(
+	            request.question(),
+	            request.hospitalId(),
+	            request.conversationId()
+	    );
+	}
     
     @PostMapping("/advisor/chat")
     public RagResponse advisorChat(
