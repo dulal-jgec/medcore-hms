@@ -14,6 +14,10 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.messages.Message;
 import com.medcore.common.security.CurrentUserService;
+import com.medcore.backend.ai.AiTokenService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 
 @Service
 @Profile("dev")
@@ -31,7 +35,8 @@ public class RagService {
     private final ChatMemory chatMemory;
     private final QueryRewritingService queryRewritingService;
     private final CurrentUserService currentUserService;
-     
+    private final AiTokenService aiTokenService;
+    private static final int MAX_INPUT_TOKENS = 8000;
     
     
     public RagResponse generateAnswer(String question, Long hospitalId,
@@ -45,6 +50,17 @@ public class RagService {
     	                : conversationId);
 
     List<Message> history = chatMemory.get(memoryKey);
+    
+    int rewriteTokens = aiTokenService.countTokens(question)
+            + history.stream()
+                    .mapToInt(m ->
+                            aiTokenService.countTokens(m.getText()))
+                    .sum()
+            + 1000;
+
+    if (rewriteTokens > MAX_INPUT_TOKENS) {
+        history = List.of();
+    }
 
     // Rewrite question before vector search
     String rewrittenQuestion =
@@ -67,6 +83,36 @@ public class RagService {
     if (context.isBlank()) {
         return new RagResponse(
                 "No relevant hospital information found."
+        );
+    }
+    
+    int questionTokens = aiTokenService.countTokens(question);
+
+    int contextTokens = aiTokenService.countTokens(context);
+
+    int historyTokens = history.stream()
+            .mapToInt(message ->
+                    aiTokenService.countTokens(message.getText()))
+            .sum();
+
+    int estimatedTokens =
+            questionTokens + contextTokens + historyTokens + 1000;
+    
+    history = new java.util.ArrayList<>(history);
+
+    while (estimatedTokens > MAX_INPUT_TOKENS
+            && !history.isEmpty()) {
+
+        Message removed = history.remove(0);
+
+        estimatedTokens -=
+                aiTokenService.countTokens(removed.getText());
+    }
+    
+    if (estimatedTokens > MAX_INPUT_TOKENS) {
+        throw new ResponseStatusException(
+                HttpStatus.PAYLOAD_TOO_LARGE,
+                "AI input exceeds the allowed token budget."
         );
     }
 
@@ -111,6 +157,12 @@ public class RagService {
             .user(prompt)
             .call()
             .content();
+    	if (answer == null || answer.isBlank()) {
+        throw new ResponseStatusException(
+                HttpStatus.BAD_GATEWAY,
+                "AI generated an empty response. Please try again."
+        );
+    }
 
     if (answer != null && !answer.isBlank()) {
         chatMemory.add(memoryKey, List.of(

@@ -12,6 +12,13 @@ import java.time.LocalDateTime;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import com.google.genai.errors.ServerException;
+import com.google.genai.errors.GenAiIOException;
+import com.google.genai.errors.ClientException;
+import java.net.SocketTimeoutException;
+import org.springframework.ai.retry.TransientAiException;
+import org.springframework.ai.retry.NonTransientAiException;
+
 
 @RestControllerAdvice
 @Slf4j
@@ -165,4 +172,66 @@ public class GlobalExceptionHandler {
                         .timestamp(LocalDateTime.now())
                         .build());
     }
+    
+    @ExceptionHandler({
+        ServerException.class,
+        GenAiIOException.class,
+        TransientAiException.class
+    })
+    public ResponseEntity<ErrorResponse> handleAiUnavailable(
+        Exception ex) {
+
+    log.warn("AI provider failure: {}",
+            ex.getClass().getSimpleName());
+    
+    Throwable cause = ex;
+
+    while (cause != null) {
+
+        if (cause instanceof SocketTimeoutException) {
+
+            return ResponseEntity
+                    .status(HttpStatus.GATEWAY_TIMEOUT)
+                    .body(ErrorResponse.builder()
+                            .success(false)
+                            .errorCode("AI_TIMEOUT")
+                            .message("AI assistant took too long to respond. Please try again.")
+                            .timestamp(LocalDateTime.now())
+                            .build());
+        }
+
+        cause = cause.getCause();
+    }
+
+    return ResponseEntity
+            .status(HttpStatus.SERVICE_UNAVAILABLE)
+            .body(ErrorResponse.builder()
+                    .success(false)
+                    .errorCode("AI_SERVICE_UNAVAILABLE")
+                    .message("AI assistant is temporarily unavailable. Please try again later.")
+                    .timestamp(LocalDateTime.now())
+                    .build());
+}
+    
+    @ExceptionHandler({
+        ClientException.class,
+        NonTransientAiException.class
+    })
+    public ResponseEntity<ErrorResponse> handleAiClientError(
+            Exception ex) {
+
+        log.warn("AI provider rejected the request: {}",
+                ex.getClass().getSimpleName());
+
+        return ResponseEntity
+                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ErrorResponse.builder()
+                        .success(false)
+                        .errorCode("AI_PROVIDER_ERROR")
+                        .message("AI assistant is temporarily unavailable. Please try again later.")
+                        .timestamp(LocalDateTime.now())
+                        .build());
+    }
+    
+    
 }
