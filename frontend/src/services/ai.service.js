@@ -1,10 +1,10 @@
 import { apiFetch } from "@/lib/api-client";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080/api/v1";
-
-// AI endpoints live at /api/ai/* on the host root — NOT under /api/v1.
-const AI_BASE_URL = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
+// Independent MedNexa AI service
+const AI_BASE_URL = (
+  process.env.NEXT_PUBLIC_MEDNEXA_API_URL ||
+  "http://localhost:8081"
+).replace(/\/+$/, "");
 
 const FALLBACK_BY_STATUS = {
   400: "Invalid request. Please check your input.",
@@ -21,7 +21,21 @@ const FALLBACK_BY_STATUS = {
 
 async function handleAiResponse(response) {
   const text = await response.text();
-  const result = text ? JSON.parse(text) : {};
+  let result = {};
+
+  if (text) {
+    try {
+      result = JSON.parse(text) ?? {};
+    } catch {
+      const err = new Error(
+        FALLBACK_BY_STATUS[response.status] ||
+          "AI service returned an unexpected response."
+      );
+
+      err.status = response.status;
+      throw err;
+    }
+  }
 
   if (!response.ok || result.success === false) {
     const err = new Error(
@@ -29,8 +43,10 @@ async function handleAiResponse(response) {
         FALLBACK_BY_STATUS[response.status] ||
         `Request failed (${response.status})`
     );
+
     err.status = response.status;
     err.errorCode = result.errorCode;
+
     throw err;
   }
 
@@ -39,65 +55,82 @@ async function handleAiResponse(response) {
 
 /**
  * POST /api/ai/rag/chat
- * Body: { question (max 2000), conversationId (max 100) }
- * Response: { answer: string, sources: [{ documentId, fileName, pageNumber }] }
+ * Body: { question, conversationId }
+ * Response: { answer, sources }
  */
 export async function askRagChat({ question, conversationId }) {
-  const response = await apiFetch(`${AI_BASE_URL}/api/ai/rag/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question, conversationId }),
-  });
+  const response = await apiFetch(
+    `${AI_BASE_URL}/api/ai/rag/chat`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ question, conversationId }),
+    }
+  );
+
   return handleAiResponse(response);
 }
 
 /**
- * POST /api/ai/pdf/ingest  (HOSPITAL_ADMIN only)
- * Multipart form-data, field name: "file"
- * Response: Document[] — array of ingested chunks
+ * POST /api/ai/pdf/ingest
+ * HOSPITAL_ADMIN only
  */
 export async function uploadHospitalPdf(file) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await apiFetch(`${AI_BASE_URL}/api/ai/pdf/ingest`, {
-    method: "POST",
-    body: formData,
-  });
+  const response = await apiFetch(
+    `${AI_BASE_URL}/api/ai/pdf/ingest`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+
   return handleAiResponse(response);
 }
 
 /**
- * GET /api/ai/pdf/documents  (HOSPITAL_ADMIN only)
- * Response: [{ documentId, fileName, totalChunks }]
- * (Flat array — not wrapped in { success, data })
+ * GET /api/ai/pdf/documents
+ * HOSPITAL_ADMIN only
  */
 export async function getUploadedDocuments() {
-  const response = await apiFetch(`${AI_BASE_URL}/api/ai/pdf/documents`);
+  const response = await apiFetch(
+    `${AI_BASE_URL}/api/ai/pdf/documents`
+  );
+
   const result = await handleAiResponse(response);
+
   return Array.isArray(result) ? result : [];
 }
 
 /**
- * DELETE /api/ai/pdf/{documentId}  (HOSPITAL_ADMIN only)
+ * DELETE /api/ai/pdf/{documentId}
  * Response: 204 No Content
  */
 export async function deleteUploadedDocument(documentId) {
   const response = await apiFetch(
     `${AI_BASE_URL}/api/ai/pdf/${encodeURIComponent(documentId)}`,
-    { method: "DELETE" }
+    {
+      method: "DELETE",
+    }
   );
+
   return handleAiResponse(response);
 }
 
 /**
- * Turn raw Document[] upload response into a UI-friendly summary.
- * Backend has no dedicated upload DTO — derive from first chunk metadata.
+ * Convert raw Document[] into a UI-friendly summary.
  */
 export function summarizeIngestResponse(documents) {
-  if (!Array.isArray(documents) || documents.length === 0) return null;
+  if (!Array.isArray(documents) || documents.length === 0) {
+    return null;
+  }
 
   const meta = documents[0]?.metadata || {};
+
   const pageNumbers = new Set(
     documents
       .map((d) => d?.metadata?.page_number)

@@ -1,0 +1,109 @@
+spring:
+  application:
+    name: mednexa-service
+
+  config:
+    import: optional:file:.env[.properties]
+
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration
+      - org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 3
+      minimum-idle: 1
+      connection-timeout: 30000
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USER:default}
+      password: ${REDIS_PASSWORD:}
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+  ai:
+    retry:
+      max-attempts: 3
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 4s
+      on-client-errors: false
+
+    chat:
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY}
+
+        chat:
+          options:
+            model: gemini-3.5-flash-lite
+            temperature: 0.2
+            max-output-tokens: 1024
+
+        embedding:
+          api-key: ${GEMINI_API_KEY}
+          text:
+            options:
+              model: gemini-embedding-001
+              task-type: SEMANTIC_SIMILARITY
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  ai:
+    rate-limit:
+      global-chat: 10
+      global-pdf: 2
+
+    rag:
+      top-k: 5
+      similarity-threshold: 0.50
+
+  vectorstore:
+    enabled: true
+    datasource:
+      url: ${VECTOR_DB_URL}
+      username: ${VECTOR_DB_USERNAME}
+      password: ${VECTOR_DB_PASSWORD}
+
+jwt:
+  secret: ${JWT_SECRET}
+
+server:
+  port: ${PORT:${SERVER_PORT:8081}}
+  tomcat:
+    threads:
+      max: 20
+      min-spare: 2
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+
+logging:
+  level:
+    root: INFO
+    com.zaxxer.hikari: WARN
