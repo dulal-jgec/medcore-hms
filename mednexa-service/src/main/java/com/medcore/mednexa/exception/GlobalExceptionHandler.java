@@ -1,7 +1,6 @@
 package com.medcore.mednexa.exception;
 
 import jakarta.validation.ConstraintViolationException;
-
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.HttpStatus;
@@ -131,7 +130,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleInfrastructureFailure(
             Exception ex) {
 
-    	log.error("Infrastructure failure", ex);
+        log.warn("Infrastructure failure: {}",
+                ex.getClass().getSimpleName());
 
         return buildResponse(
                 HttpStatus.SERVICE_UNAVAILABLE,

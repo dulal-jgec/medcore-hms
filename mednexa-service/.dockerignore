@@ -1,0 +1,11 @@
+.env
+.env.*
+target/
+.git/
+.gitignore
+.settings/
+.classpath
+.project
+.factorypath
+*.log
+HELP.md
