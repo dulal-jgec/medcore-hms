@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @Service
 @Profile("dev")
@@ -27,11 +28,16 @@ import org.springframework.web.server.ResponseStatusException;
 )
 public class PdfIngestionService {
 
-    private final VectorStore vectorStore;
+	private final VectorStore vectorStore;
+	private final JdbcTemplate vectorJdbcTemplate;
 
-    public PdfIngestionService(VectorStore vectorStore) {
-        this.vectorStore = vectorStore;
-    }
+	public PdfIngestionService(
+	        VectorStore vectorStore,
+	        VectorStoreConfig.VectorDocumentJdbcTemplate database) {
+
+	    this.vectorStore = vectorStore;
+	    this.vectorJdbcTemplate = database.jdbcTemplate();
+	}
 
     public List<Document> extractDocuments(Resource resource) {
 
@@ -138,5 +144,57 @@ public class PdfIngestionService {
         vectorStore.add(enrichedChunks);
 
         return enrichedChunks;
+    }
+    
+    public List<UploadedDocumentResponse> getUploadedDocuments(
+            Long hospitalId) {
+
+        String sql = """
+                SELECT
+                    metadata ->> 'documentId' AS document_id,
+                    metadata ->> 'file_name' AS file_name,
+                    COUNT(*) AS total_chunks
+                FROM public.vector_store
+                WHERE metadata ->> 'hospitalId' = ?
+                  AND metadata ->> 'documentId' IS NOT NULL
+                  AND metadata ->> 'file_name' <> ''
+                GROUP BY
+                    metadata ->> 'documentId',
+                    metadata ->> 'file_name'
+                ORDER BY file_name, document_id
+                """;
+
+        return vectorJdbcTemplate.query(
+                sql,
+                (rs, rowNum) -> new UploadedDocumentResponse(
+                        rs.getString("document_id"),
+                        rs.getString("file_name"),
+                        rs.getLong("total_chunks")
+                ),
+                hospitalId.toString()
+        );
+    }
+
+    public void deleteDocument(UUID documentId, Long hospitalId) {
+
+        String sql = """
+                DELETE FROM public.vector_store
+                WHERE metadata ->> 'documentId' = ?
+                  AND metadata ->> 'hospitalId' = ?
+                  AND metadata ->> 'file_name' <> ''
+                """;
+
+        int deletedChunks = vectorJdbcTemplate.update(
+                sql,
+                documentId.toString(),
+                hospitalId.toString()
+        );
+
+        if (deletedChunks == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Document not found."
+            );
+        }
     }
 }

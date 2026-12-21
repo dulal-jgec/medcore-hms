@@ -13,6 +13,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.UUID;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -124,5 +125,24 @@ public class PdfIngestionController {
                     "Unable to read PDF file."
             );
         }
+    }
+    
+    @GetMapping("/documents")
+    public List<UploadedDocumentResponse> getUploadedDocuments() {
+
+        Long hospitalId =
+                tenantContextService.getCurrentHospitalId();
+
+        return pdfIngestionService.getUploadedDocuments(hospitalId);
+    }
+
+    @DeleteMapping("/{documentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteDocument(@PathVariable UUID documentId) {
+
+        Long hospitalId =
+                tenantContextService.getCurrentHospitalId();
+
+        pdfIngestionService.deleteDocument(documentId, hospitalId);
     }
 }

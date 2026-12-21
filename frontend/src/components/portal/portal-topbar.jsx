@@ -52,6 +52,8 @@ const SEGMENT_LABELS = {
   pharmacy: "Pharmacy",
   accounts: "Accounts",
   super: "Super Admin",
+  "ai-chat": "AI Assistant",
+  "ai-documents": "AI Knowledge Base",
 };
 
 /**

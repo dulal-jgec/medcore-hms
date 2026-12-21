@@ -133,6 +133,10 @@ public ApiResponse<String> register(RegisterRequest request) {
 public ApiResponse<AuthResponse> login(LoginRequest request) {
 
     String email = request.getEmail().trim().toLowerCase();
+    
+    log.info("DEBUG: Login email=[{}]", email);
+    log.info("DEBUG: Total users={}", userRepository.count());
+    log.info("DEBUG: Email exists={}", userRepository.existsByEmail(email));
 
     User user =
             userRepository.findByEmail(email)
