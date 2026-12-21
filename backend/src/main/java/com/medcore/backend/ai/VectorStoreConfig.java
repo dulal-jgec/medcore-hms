@@ -14,10 +14,10 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 @Configuration
 @Profile("dev")
 @ConditionalOnProperty(
-    prefix = "app.vectorstore",
-    name = "enabled",
-    havingValue = "true",
-    matchIfMissing = true
+        prefix = "app.vectorstore",
+        name = "enabled",
+        havingValue = "true",
+        matchIfMissing = true
 )
 public class VectorStoreConfig {
 
@@ -28,6 +28,29 @@ public class VectorStoreConfig {
             @Value("${app.vectorstore.datasource.username}") String username,
             @Value("${app.vectorstore.datasource.password}") String password) {
 
+        return PgVectorStore.builder(
+                        createVectorJdbcTemplate(url, username, password),
+                        embeddingModel)
+                .dimensions(3072)
+                .distanceType(PgVectorStore.PgDistanceType.COSINE_DISTANCE)
+                .indexType(PgVectorStore.PgIndexType.NONE)
+                .initializeSchema(true)
+                .build();
+    }
+
+    @Bean("vectorDocumentJdbcTemplate")
+    public VectorDocumentJdbcTemplate vectorDocumentJdbcTemplate(
+            @Value("${app.vectorstore.datasource.url}") String url,
+            @Value("${app.vectorstore.datasource.username}") String username,
+            @Value("${app.vectorstore.datasource.password}") String password) {
+
+        return new VectorDocumentJdbcTemplate(
+                createVectorJdbcTemplate(url, username, password));
+    }
+
+    private JdbcTemplate createVectorJdbcTemplate(
+            String url, String username, String password) {
+
         DriverManagerDataSource dataSource =
                 new DriverManagerDataSource();
 
@@ -36,13 +59,10 @@ public class VectorStoreConfig {
         dataSource.setUsername(username);
         dataSource.setPassword(password);
 
-        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        return new JdbcTemplate(dataSource);
+    }
 
-        return PgVectorStore.builder(jdbcTemplate, embeddingModel)
-                .dimensions(3072)
-                .distanceType(PgVectorStore.PgDistanceType.COSINE_DISTANCE)
-                .indexType(PgVectorStore.PgIndexType.NONE)
-                .initializeSchema(true)
-                .build();
+    public record VectorDocumentJdbcTemplate(
+            JdbcTemplate jdbcTemplate) {
     }
 }
