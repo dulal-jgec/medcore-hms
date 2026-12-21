@@ -1,5 +1,8 @@
 services:
   backend:
+    mem_limit: 512m
+    memswap_limit: 512m
+
     build:
       context: .
 
@@ -7,6 +10,9 @@ services:
       - "8080"
 
     environment:
+      # JVM Memory Configuration
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m -XX:+UseSerialGC -XX:ReservedCodeCacheSize=48m"
+
       # Spring Profile
       SPRING_PROFILES_ACTIVE: "dev,docker"
 
@@ -24,14 +30,6 @@ services:
       REDIS_PORT: "6379"
       REDIS_USER: "${REDIS_USER:-default}"
       REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
-
-      # Spring AI - Gemini
-      GEMINI_API_KEY: "${GEMINI_API_KEY}"
-
-      # Vector Database
-      VECTOR_DB_URL: "jdbc:postgresql://medcore-pgvector:5432/medcore_vector_lab"
-      VECTOR_DB_USERNAME: "${VECTOR_DB_USERNAME}"
-      VECTOR_DB_PASSWORD: "${VECTOR_DB_PASSWORD}"
 
       # SendGrid
       SENDGRID_API_KEY: "${SENDGRID_API_KEY}"
@@ -64,10 +62,6 @@ services:
     depends_on:
       - redis
 
-    networks:
-      - default
-      - vector-network
-
   redis:
     image: redis:7
     container_name: medcore-redis
@@ -83,8 +77,3 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - backend
-
-networks:
-  vector-network:
-    external: true
-    name: medcore-vector-network

@@ -1,4 +1,4 @@
-package com.medcore.backend.ai;
+package com.medcore.mednexa.ai;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

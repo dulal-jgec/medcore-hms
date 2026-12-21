@@ -1,7 +1,7 @@
-package com.medcore.backend.ai;
+package com.medcore.mednexa.ai;
 
-import com.medcore.common.ratelimit.RateLimitService;
-import com.medcore.common.security.CurrentUserService;
+import com.medcore.mednexa.ratelimit.RateLimitService;
+import com.medcore.mednexa.security.CurrentUserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 

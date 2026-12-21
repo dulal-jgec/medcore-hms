@@ -1,24 +1,18 @@
 package com.medcore.common.exception;
 
 import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.http.HttpStatus;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import java.time.LocalDateTime;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
-import com.google.genai.errors.ServerException;
-import com.google.genai.errors.GenAiIOException;
-import com.google.genai.errors.ClientException;
-import java.net.SocketTimeoutException;
-import org.springframework.ai.retry.TransientAiException;
-import org.springframework.ai.retry.NonTransientAiException;
 
+import java.time.LocalDateTime;
 
 @RestControllerAdvice
 @Slf4j
@@ -70,9 +64,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleValidationException(
             MethodArgumentNotValidException ex) {
 
-        String message = ex.getBindingResult()
-                .getFieldError()
-                .getDefaultMessage();
+        var fieldError = ex.getBindingResult().getFieldError();
+
+        String message = fieldError != null
+                ? fieldError.getDefaultMessage()
+                : "Invalid request data";
 
         return ResponseEntity
                 .status(HttpStatus.BAD_REQUEST)
@@ -114,37 +110,22 @@ public class GlobalExceptionHandler {
                         .build());
     }
 
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleException(Exception ex) {
-
-        log.error("Unexpected application error", ex);
-
-        return ResponseEntity
-                .status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ErrorResponse.builder()
-                        .success(false)
-                        .errorCode("INTERNAL_SERVER_ERROR")
-                        .message("Something went wrong. Please try again later.")
-                        .timestamp(LocalDateTime.now())
-                        .build());
-    }
-    
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ErrorResponse> handleConstraintViolation(
             ConstraintViolationException ex) {
 
-        log.warn("AI response validation failed: {}", ex.getMessage());
+        log.warn("Request constraint validation failed");
 
         return ResponseEntity
-                .status(HttpStatus.BAD_GATEWAY)
+                .status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.builder()
                         .success(false)
-                        .errorCode("AI_INVALID_RESPONSE")
-                        .message("AI generated an invalid response. Please try again.")
+                        .errorCode("VALIDATION_ERROR")
+                        .message("Request validation failed.")
                         .timestamp(LocalDateTime.now())
                         .build());
     }
-    
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> handleResponseStatus(
             ResponseStatusException ex) {
@@ -158,7 +139,7 @@ public class GlobalExceptionHandler {
                         .timestamp(LocalDateTime.now())
                         .build());
     }
-    
+
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleMaxUploadSize(
             MaxUploadSizeExceededException ex) {
@@ -168,70 +149,24 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.builder()
                         .success(false)
                         .errorCode("FILE_TOO_LARGE")
-                        .message("Maximum allowed PDF size is 5 MB.")
+                        .message("File exceeds the maximum allowed upload size.")
                         .timestamp(LocalDateTime.now())
                         .build());
     }
-    
-    @ExceptionHandler({
-        ServerException.class,
-        GenAiIOException.class,
-        TransientAiException.class
-    })
-    public ResponseEntity<ErrorResponse> handleAiUnavailable(
-        Exception ex) {
 
-    log.warn("AI provider failure: {}",
-            ex.getClass().getSimpleName());
-    
-    Throwable cause = ex;
-
-    while (cause != null) {
-
-        if (cause instanceof SocketTimeoutException) {
-
-            return ResponseEntity
-                    .status(HttpStatus.GATEWAY_TIMEOUT)
-                    .body(ErrorResponse.builder()
-                            .success(false)
-                            .errorCode("AI_TIMEOUT")
-                            .message("AI assistant took too long to respond. Please try again.")
-                            .timestamp(LocalDateTime.now())
-                            .build());
-        }
-
-        cause = cause.getCause();
-    }
-
-    return ResponseEntity
-            .status(HttpStatus.SERVICE_UNAVAILABLE)
-            .body(ErrorResponse.builder()
-                    .success(false)
-                    .errorCode("AI_SERVICE_UNAVAILABLE")
-                    .message("AI assistant is temporarily unavailable. Please try again later.")
-                    .timestamp(LocalDateTime.now())
-                    .build());
-}
-    
-    @ExceptionHandler({
-        ClientException.class,
-        NonTransientAiException.class
-    })
-    public ResponseEntity<ErrorResponse> handleAiClientError(
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleException(
             Exception ex) {
 
-        log.warn("AI provider rejected the request: {}",
-                ex.getClass().getSimpleName());
+        log.error("Unexpected application error", ex);
 
         return ResponseEntity
-                .status(HttpStatus.SERVICE_UNAVAILABLE)
+                .status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.builder()
                         .success(false)
-                        .errorCode("AI_PROVIDER_ERROR")
-                        .message("AI assistant is temporarily unavailable. Please try again later.")
+                        .errorCode("INTERNAL_SERVER_ERROR")
+                        .message("Something went wrong. Please try again later.")
                         .timestamp(LocalDateTime.now())
                         .build());
     }
-    
-    
 }
