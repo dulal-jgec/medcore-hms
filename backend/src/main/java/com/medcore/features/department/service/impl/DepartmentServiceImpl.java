@@ -58,6 +58,15 @@ public class DepartmentServiceImpl implements DepartmentService {
     private final FileValidationService fileValidationService;
     private final DepartmentCacheService departmentCacheService;
 
+    /**
+     * Exposed for SpEL cache key expressions so the cache key includes the
+     * current tenant (hospitalId) — prevents stale cross-tenant cache hits
+     * and lets TenantCacheEvictService evict by hospital=... pattern.
+     */
+    public Long cacheTenantId() {
+        return getCurrentHospitalId();
+    }
+
     @Override
     @Transactional
     public ApiResponse<DepartmentResponse> createDepartment(CreateDepartmentRequest request) {
@@ -98,7 +107,11 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "departmentList", key = "'page=' + #p0 + ':size=' + #p1 + ':sortBy=' + #p2 + ':sortDir=' + #p3")
+    @Cacheable(
+            cacheNames = "departmentList",
+            key = "'hospital=' + #root.target.cacheTenantId() + ':page=' + #p0 + ':size=' + #p1 + ':sortBy=' + #p2 + ':sortDir=' + #p3",
+            unless = "#result == null || #result.data == null"
+    )
     public ApiResponse<PageResponse<DepartmentResponse>> getAllDepartments(
             int page, int size, String sortBy, String sortDir) {
 
@@ -113,7 +126,11 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "departmentById", key = "#p0")
+    @Cacheable(
+            cacheNames = "departmentById",
+            key = "'hospital=' + #root.target.cacheTenantId() + ':id=' + #p0",
+            unless = "#result == null || #result.data == null"
+    )
     public ApiResponse<DepartmentResponse> getDepartmentById(Long departmentId) {
         Long hospitalId = getCurrentHospitalId();
         Department department = getDepartment(departmentId, hospitalId);
@@ -185,7 +202,11 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "departmentSearch", key = "'keyword=' + #p0.trim().toLowerCase() + ':page=' + #p1 + ':size=' + #p2")
+    @Cacheable(
+            cacheNames = "departmentSearch",
+            key = "'hospital=' + #root.target.cacheTenantId() + ':keyword=' + (#p0 == null ? '' : #p0.trim().toLowerCase()) + ':page=' + #p1 + ':size=' + #p2",
+            unless = "#result == null || #result.data == null"
+    )
     public ApiResponse<PageResponse<DepartmentResponse>> searchDepartments(String keyword, int page, int size) {
         Long hospitalId = getCurrentHospitalId();
 
