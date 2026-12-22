@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Search,
   Plus,
@@ -10,7 +10,6 @@ import {
   AlertCircle,
   ArrowUpRight,
   Calendar,
-  Hash,
   Users,
   Layers,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import { useAuthStore } from "@/store/auth-store";
 import {
   getDepartments,
   searchDepartments,
+  extractDepartmentItems,
 } from "@/services/department.service";
 
 const STATUS_TABS = [
@@ -31,7 +31,8 @@ const STATUS_TABS = [
 ];
 
 export default function AdminDepartmentsPage() {
-  const accessToken = useAuthStore((s) => s.accessToken);
+  const initialized = useAuthStore((s) => s.initialized);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const [departments, setDepartments] = useState([]);
   const [query, setQuery] = useState("");
@@ -39,61 +40,68 @@ export default function AdminDepartmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!accessToken) return;
-    load();
-  }, [accessToken]);
+  // Out-of-order response guard
+  const reqIdRef = useRef(0);
 
-  async function load() {
+  const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     try {
       setLoading(true);
       setError("");
-
-      const result = await getDepartments(accessToken, {
+      const result = await getDepartments({
         page: 0,
         size: 50,
         sortBy: "name",
         sortDir: "asc",
       });
-
-      setDepartments(result.data?.items || []);
+      if (reqId !== reqIdRef.current) return;
+      setDepartments(extractDepartmentItems(result));
     } catch (err) {
+      if (reqId !== reqIdRef.current) return;
       setError(err.message || "Failed to load departments");
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
-  }
+  }, []);
 
-  async function handleSearch(value) {
-    setQuery(value);
-    const keyword = value.trim();
+  const search = useCallback(async (keyword) => {
+    const reqId = ++reqIdRef.current;
+    try {
+      setLoading(true);
+      setError("");
+      const result = await searchDepartments(keyword, {
+        page: 0,
+        size: 50,
+      });
+      if (reqId !== reqIdRef.current) return;
+      setDepartments(extractDepartmentItems(result));
+    } catch (err) {
+      if (reqId !== reqIdRef.current) return;
+      setError(err.message || "Search failed");
+    } finally {
+      if (reqId === reqIdRef.current) setLoading(false);
+    }
+  }, []);
 
+  // Debounced load/search driven by auth state + query
+  useEffect(() => {
+    if (!initialized || !isAuthenticated) return;
+
+    const keyword = query.trim();
     if (!keyword) {
       load();
       return;
     }
 
-    try {
-      setLoading(true);
-      setError("");
-
-      const result = await searchDepartments(accessToken, keyword, {
-        page: 0,
-      size: 50,
-      });
-
-      setDepartments(result.data?.items || []);
-    } catch (err) {
-      setError(err.message || "Search failed");
-    } finally {
-      setLoading(false);
-    }
-  }
+    const t = setTimeout(() => search(keyword), 300);
+    return () => clearTimeout(t);
+  }, [initialized, isAuthenticated, query, load, search]);
 
   function clearFilters() {
     setQuery("");
     setStatus("all");
-    load();
+    // If query was already empty, no state change triggers the effect,
+    // so reload manually. If it was non-empty, the effect runs automatically.
   }
 
   const filtered = useMemo(() => {
@@ -147,11 +155,7 @@ export default function AdminDepartmentsPage() {
           value={counts.all}
           accent
         />
-        <SummaryCell
-          icon={Users}
-          label="Active"
-          value={counts.ACTIVE}
-        />
+        <SummaryCell icon={Users} label="Active" value={counts.ACTIVE} />
         <SummaryCell
           icon={AlertCircle}
           label="Inactive"
@@ -169,7 +173,7 @@ export default function AdminDepartmentsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
-            onChange={(e) => handleSearch(e.target.value)}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by department name..."
             className="h-11 pl-10"
           />
@@ -241,7 +245,7 @@ export default function AdminDepartmentsPage() {
         </p>
       )}
 
-      {loading ? (
+      {loading && departments.length === 0 ? (
         <CardSkeleton />
       ) : filtered.length > 0 ? (
         <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -260,8 +264,6 @@ export default function AdminDepartmentsPage() {
 }
 
 function DepartmentCard({ department }) {
-  const isActive = department.status === "ACTIVE";
-
   return (
     <Link
       href={`/portal/admin/departments/${department.id}`}
@@ -303,7 +305,8 @@ function DepartmentCard({ department }) {
 
       <div className="flex flex-1 flex-col p-5">
         <p className="line-clamp-2 min-h-[2.5rem] text-sm leading-6 text-muted-foreground">
-          {department.description || "No description provided for this department."}
+          {department.description ||
+            "No description provided for this department."}
         </p>
 
         <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
