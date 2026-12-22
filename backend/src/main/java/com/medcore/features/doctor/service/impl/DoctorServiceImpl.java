@@ -72,6 +72,23 @@ public class DoctorServiceImpl implements DoctorService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "specialization", "experienceYears", "consultationFee", "createdAt", "updatedAt");
 
+    /**
+     * Public SpEL-accessible helper — used by @Cacheable key expressions.
+     * SpEL cannot read private fields (EL1008E otherwise), so we expose
+     * a public method that returns the current tenant's hospitalId.
+     */
+    public Long cacheTenantId() {
+        return tenantContextService.getCurrentHospitalId();
+    }
+
+    /**
+     * Public SpEL-accessible helper — SecurityUtil is static, so we expose
+     * it via an instance method so SpEL can call it from cache keys.
+     */
+    public String cacheCurrentUsername() {
+        return SecurityUtil.getCurrentUsername();
+    }
+
     @Override
     public ApiResponse<DoctorResponse> createDoctor(CreateDoctorRequest request) {
         Long hospitalId = tenantContextService.getCurrentHospitalId();
@@ -144,14 +161,15 @@ public class DoctorServiceImpl implements DoctorService {
     @Override
     @Transactional(readOnly = true)
     @Cacheable(
-    	    cacheNames = "doctorList",
-    	    key = "'hospital=' + @tenantContextService.getCurrentHospitalId()"
-    	        + " + ':page=' + #p0"
-    	        + " + ':size=' + #p1"
-    	        + " + ':sortBy=' + #p2"
-    	        + " + ':sortDir=' + #p3",
-    	    unless = "#result == null || #result.data == null"
-    	)    public ApiResponse<PageResponse<DoctorResponse>> getAllDoctors(int page, int size, String sortBy, String sortDir) {
+            cacheNames = "doctorList",
+            key = "'hospital=' + (#root.target.cacheTenantId() ?: 'super')"
+                    + " + ':page=' + #p0"
+                    + " + ':size=' + #p1"
+                    + " + ':sortBy=' + #p2"
+                    + " + ':sortDir=' + #p3",
+            unless = "#result == null || #result.data == null"
+    )
+    public ApiResponse<PageResponse<DoctorResponse>> getAllDoctors(int page, int size, String sortBy, String sortDir) {
         Long hospitalId = tenantContextService.getCurrentHospitalId();
 
         if (page < 0) throw new BusinessException("Page must be greater than or equal to 0");
@@ -194,7 +212,11 @@ public class DoctorServiceImpl implements DoctorService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "doctorById", key = "'hospital=' + (#root.target.tenantContextService.getCurrentHospitalId() ?: 'super') + ':id=' + #p0", unless = "#result == null || #result.data == null")
+    @Cacheable(
+            cacheNames = "doctorById",
+            key = "'hospital=' + (#root.target.cacheTenantId() ?: 'super') + ':id=' + #p0",
+            unless = "#result == null || #result.data == null"
+    )
     public ApiResponse<DoctorResponse> getDoctorById(Long doctorId) {
         Long hospitalId = tenantContextService.getCurrentHospitalId();
         Doctor doctor;
@@ -264,7 +286,14 @@ public class DoctorServiceImpl implements DoctorService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "doctorSearch", key = "'keyword=' + #p0.trim().toLowerCase() + ':page=' + #p1 + ':size=' + #p2 + ':hospital=' + (#root.target.tenantContextService.getCurrentHospitalId() ?: 'super')", unless = "#result == null || #result.data == null")
+    @Cacheable(
+            cacheNames = "doctorSearch",
+            key = "'hospital=' + (#root.target.cacheTenantId() ?: 'super')"
+                    + " + ':keyword=' + (#p0 == null ? '' : #p0.trim().toLowerCase())"
+                    + " + ':page=' + #p1"
+                    + " + ':size=' + #p2",
+            unless = "#result == null || #result.data == null"
+    )
     public ApiResponse<PageResponse<DoctorResponse>> searchDoctors(String keyword, int page, int size) {
         Long hospitalId = tenantContextService.getCurrentHospitalId();
 
@@ -357,7 +386,11 @@ public class DoctorServiceImpl implements DoctorService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "doctorProfile", key = "'email=' + #root.target.securityUtil.getCurrentUsername()", unless = "#result == null || #result.data == null")
+    @Cacheable(
+            cacheNames = "doctorProfile",
+            key = "'email=' + #root.target.cacheCurrentUsername()",
+            unless = "#result == null || #result.data == null"
+    )
     public ApiResponse<DoctorProfileResponse> getMyProfile() {
         String email = SecurityUtil.getCurrentUsername();
         User user = userRepository.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("User not found"));
