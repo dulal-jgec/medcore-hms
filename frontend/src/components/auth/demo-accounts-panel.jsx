@@ -13,6 +13,7 @@ import {
   LogIn,
   Shield,
   Stethoscope,
+  User,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,18 +27,19 @@ const ROLE_ICONS = {
   Nurse: HeartPulse,
   Accountant: Calculator,
   Receptionist: ClipboardList,
+  Patient: User,
+  "Lab Technician": ClipboardList,
+  Pharmacist: HeartPulse,
 };
 
 export function DemoAccountsPanel({ onUseAccount }) {
   const [open, setOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState(null);
 
-  // Hide the whole panel if demo mode is off or no accounts configured
   if (!isDemoModeEnabled()) return null;
 
   const accounts = getDemoAccounts();
 
-  // Group accounts by `note` (hospital name). Empty note → "Platform"
   const groups = accounts.reduce((acc, item) => {
     const key = item.note || "Platform";
     if (!acc[key]) acc[key] = [];
@@ -68,7 +70,6 @@ export function DemoAccountsPanel({ onUseAccount }) {
 
   return (
     <div className="mt-6 rounded-xl border border-border bg-muted/30">
-      {/* Header / toggle */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -89,7 +90,7 @@ export function DemoAccountsPanel({ onUseAccount }) {
         <ChevronDown
           className={cn(
             "h-4 w-4 shrink-0 text-muted-foreground transition-transform",
-            open && "rotate-180",
+            open && "rotate-180"
           )}
         />
       </button>
@@ -128,12 +129,10 @@ function AccountGroup({ label, accounts, copiedKey, onCopy, onUse }) {
               key={key}
               className="group flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 transition-colors hover:border-brand/30"
             >
-              {/* Role icon */}
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-soft-foreground">
                 <Icon className="h-3.5 w-3.5" />
               </span>
 
-              {/* Info */}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold leading-tight">
                   {acc.role}
@@ -143,7 +142,6 @@ function AccountGroup({ label, accounts, copiedKey, onCopy, onUse }) {
                 </p>
               </div>
 
-              {/* Actions */}
               <div className="flex shrink-0 items-center gap-1">
                 <Button
                   type="button"
