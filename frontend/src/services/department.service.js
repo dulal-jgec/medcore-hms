@@ -1,13 +1,48 @@
 import { apiFetch } from "@/lib/api-client";
 
 async function handleResponse(response) {
-  const result = await response.json();
+  const text = await response.text();
+  const result = text ? JSON.parse(text) : {};
 
-  if (!response.ok || !result.success) {
-    throw new Error(result.message || "Something went wrong");
+  if (!response.ok || result.success === false) {
+    const message =
+      result.message ||
+      (response.status === 403
+        ? "You don't have permission to perform this action."
+        : response.status === 401
+        ? "Please sign in again."
+        : `Request failed (${response.status})`);
+
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
   }
 
   return result;
+}
+
+/**
+ * Normalize department list response shapes:
+ *   - { success: true, data: { content: [...] } }   ← Spring Page
+ *   - { success: true, data: { items: [...] } }     ← custom wrapper
+ *   - { success: true, data: [...] }                ← raw array
+ *   - { content: [...] }                            ← bare Spring Page
+ *   - [...]                                         ← bare array
+ */
+export function extractDepartmentItems(result) {
+  if (!result) return [];
+  if (Array.isArray(result)) return result;
+
+  if (Array.isArray(result.content)) return result.content;
+  if (Array.isArray(result.items)) return result.items;
+
+  const data = result.data;
+  if (!data) return [];
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.items)) return data.items;
+  if (Array.isArray(data.content)) return data.content;
+
+  return [];
 }
 
 export async function getDepartments({
