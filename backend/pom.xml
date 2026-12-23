@@ -24,8 +24,9 @@
 
     <!-- Java Version -->
     <properties>
-        <java.version>21</java.version>
-    </properties>
+    <java.version>21</java.version>
+    <flyway.version>11.20.0</flyway.version>
+</properties>
 
     <dependencies>
 
@@ -166,12 +167,12 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        
+
         <!-- Spring Kafka -->
-			<dependency>
-    			<groupId>org.springframework.kafka</groupId>
-    			<artifactId>spring-kafka</artifactId>
-			</dependency>
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+        </dependency>
 
         <!-- Spring Security Testing -->
         <dependency>
@@ -214,10 +215,29 @@
 
     <build>
         <plugins>
+
+            <!-- Spring Boot Maven Plugin -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+
+            <!-- Flyway Maven Plugin -->
+            <plugin>
+                <groupId>org.flywaydb</groupId>
+                <artifactId>flyway-maven-plugin</artifactId>
+                <version>${flyway.version}</version>
+
+                <dependencies>
+                    <dependency>
+                        <groupId>org.flywaydb</groupId>
+                        <artifactId>flyway-database-postgresql</artifactId>
+                        <version>${flyway.version}</version>
+                    </dependency>
+                </dependencies>
+
+            </plugin>
+
         </plugins>
     </build>
 

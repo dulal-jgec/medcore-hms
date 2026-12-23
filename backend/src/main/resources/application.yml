@@ -1,3 +1,25 @@
 spring:
   profiles:
     active: dev
+
+  kafka:
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+
+    consumer:
+      group-id: medcore-appointment-activity-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: com.medcore.features.appointment.event
+        spring.json.value.default.type: com.medcore.features.appointment.event.AppointmentEvent
+
+    listener:
+      ack-mode: record
