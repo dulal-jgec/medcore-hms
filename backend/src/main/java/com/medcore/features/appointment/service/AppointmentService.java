@@ -9,6 +9,7 @@ import com.medcore.features.appointment.dto.request.CreateAppointmentRequest;
 import com.medcore.features.appointment.dto.request.UpdateAppointmentStatusRequest;
 import com.medcore.features.appointment.dto.response.AppointmentResponse;
 import com.medcore.features.appointment.dto.response.AvailableSlotResponse;
+import com.medcore.features.appointment.dto.response.AppointmentActivityResponse;
 
 public interface AppointmentService {
 
@@ -68,4 +69,8 @@ public interface AppointmentService {
     
     ApiResponse<PageResponse<AppointmentResponse>> getMyAppointments(
             int page, int size, String sortBy, String sortDir);
+    
+    ApiResponse<List<AppointmentActivityResponse>>
+    getAppointmentActivities(Long appointmentId);
+    
 }

@@ -1,9 +1,36 @@
+
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
     name: ${APP_NAME}
+
+  kafka:
+    bootstrap-servers: localhost:19092,localhost:19094,localhost:19096
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+
+    consumer:
+      group-id: medcore-appointment-activity-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.trusted.packages: com.medcore.features.appointment.event
+        spring.json.value.default.type: com.medcore.features.appointment.event.AppointmentEvent
+
+    listener:
+      ack-mode: record
 
   servlet:
     multipart:
@@ -15,6 +42,7 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
@@ -42,9 +70,9 @@ spring:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: true
   swagger-ui:
-    enabled: false
+    enabled: true
 
 sendgrid:
   api-key: ${SENDGRID_API_KEY}
@@ -81,6 +109,7 @@ logging:
 
 server:
   port: ${SERVER_PORT:8080}
+
   tomcat:
     threads:
       max: 20

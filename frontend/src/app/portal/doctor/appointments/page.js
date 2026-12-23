@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -10,6 +10,7 @@ import {
   Clock,
   Loader2,
   PlayCircle,
+  RefreshCw,
   Stethoscope,
   User,
   XCircle,
@@ -17,14 +18,13 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-
-import { getMyDoctorProfile } from "@/services/doctor.service";
-import {
-  getDoctorAppointments,
-  updateAppointmentStatus,
-} from "@/services/appointment.service";
-
 import { useAuthStore } from "@/store/auth-store";
+
+import {
+  getMyAppointments,
+  updateAppointmentStatus,
+  extractAppointmentItems,
+} from "@/services/appointment.service";
 
 const PAGE_SIZE = 100;
 
@@ -36,9 +36,7 @@ const TABS = [
 ];
 
 export default function DoctorAppointmentsPage() {
-  const [doctor, setDoctor] = useState(null);
   const [appointments, setAppointments] = useState([]);
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState(null);
@@ -47,42 +45,37 @@ export default function DoctorAppointmentsPage() {
   const initialized = useAuthStore((s) => s.initialized);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
+  const reqIdRef = useRef(0);
+
+  // Uses /appointments/me — backend resolves doctor from JWT.
+  // No need to fetch doctor profile first.
+  const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
+    try {
+      setLoading(true);
+      setError("");
+
+      const result = await getMyAppointments({
+        page: 0,
+        size: PAGE_SIZE,
+        sortBy: "appointmentDate",
+        sortDir: "desc",
+      });
+
+      if (reqId !== reqIdRef.current) return;
+      setAppointments(extractAppointmentItems(result));
+    } catch (err) {
+      if (reqId !== reqIdRef.current) return;
+      setError(err.message || "Unable to load appointments.");
+    } finally {
+      if (reqId === reqIdRef.current) setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!initialized || !isAuthenticated) return;
-
-    let mounted = true;
-
-    async function load() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const profileRes = await getMyDoctorProfile();
-        const doc = profileRes.data;
-        if (!mounted) return;
-        setDoctor(doc);
-
-        const result = await getDoctorAppointments(doc.id, {
-          page: 0,
-          size: PAGE_SIZE,
-        });
-        if (!mounted) return;
-
-        setAppointments(result.data?.items || result.data?.content || []);
-      } catch (err) {
-        if (!mounted) return;
-        setError(err.message || "Unable to load appointments.");
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-
     load();
-
-    return () => {
-      mounted = false;
-    };
-  }, [initialized, isAuthenticated]);
+  }, [initialized, isAuthenticated, load]);
 
   const today = toIsoDate(new Date());
 
@@ -142,7 +135,7 @@ export default function DoctorAppointmentsPage() {
     }
   }
 
-  if (loading) {
+  if (loading && appointments.length === 0) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-brand" />
@@ -150,7 +143,7 @@ export default function DoctorAppointmentsPage() {
     );
   }
 
-  if (error || !doctor) {
+  if (error && appointments.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
@@ -159,29 +152,50 @@ export default function DoctorAppointmentsPage() {
         <h1 className="mt-5 text-xl font-semibold">
           Unable to load appointments
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {error || "Doctor profile is missing."}
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{error}</p>
+        <Button variant="outline" onClick={load} className="mt-6">
+          <RefreshCw className="mr-1.5 h-4 w-4" />
+          Retry
+        </Button>
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
-      {/* Header */}
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-brand">
-          Appointments
-        </p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-          My appointments
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          All consultations — today, upcoming, and past.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand">
+            Appointments
+          </p>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            My appointments
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            All consultations — today, upcoming, and past.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={load}
+          disabled={loading}
+          className="h-9"
+        >
+          <RefreshCw
+            className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")}
+          />
+          Refresh
+        </Button>
       </div>
 
-      {/* Summary */}
+      {error && appointments.length > 0 && (
+        <div className="mt-6 flex items-start gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <div className="mt-6 grid gap-3 sm:grid-cols-4">
         <MiniStat
           label="Today"
@@ -207,7 +221,6 @@ export default function DoctorAppointmentsPage() {
         />
       </div>
 
-      {/* Tabs */}
       <div className="mt-8 border-b border-border">
         <nav
           className="flex gap-6 overflow-x-auto"
@@ -247,7 +260,6 @@ export default function DoctorAppointmentsPage() {
         </nav>
       </div>
 
-      {/* Content */}
       <div className="mt-8 space-y-4">
         {currentList.length > 0 ? (
           currentList.map((apt) => (
@@ -267,8 +279,6 @@ export default function DoctorAppointmentsPage() {
   );
 }
 
-/* ══════════ Appointment Card ══════════ */
-
 function AppointmentCard({ appointment, tab, updating, onStatusChange }) {
   const isToday = tab === "today";
   const isPast = tab === "past";
@@ -280,7 +290,6 @@ function AppointmentCard({ appointment, tab, updating, onStatusChange }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card transition-all hover:border-brand/30 hover:shadow-sm">
       <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
-        {/* Date box */}
         <div
           className={cn(
             "flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-xl border",
@@ -346,11 +355,10 @@ function AppointmentCard({ appointment, tab, updating, onStatusChange }) {
           )}
         </div>
 
-        {/* Info */}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold tracking-tight">
-              {appointment.patientName}
+              {appointment.patientName || "Patient"}
             </h3>
             <StatusPill status={appointment.status} />
           </div>
@@ -388,7 +396,6 @@ function AppointmentCard({ appointment, tab, updating, onStatusChange }) {
           )}
         </div>
 
-        {/* Actions */}
         <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-end">
           {isToday && appointment.status === "SCHEDULED" && (
             <>
@@ -455,7 +462,7 @@ function AppointmentCard({ appointment, tab, updating, onStatusChange }) {
             </Button>
           )}
 
-          {isUpcoming && (
+          {isUpcoming && appointment.status === "SCHEDULED" && (
             <Button
               size="sm"
               variant="outline"
@@ -468,9 +475,7 @@ function AppointmentCard({ appointment, tab, updating, onStatusChange }) {
 
           {isPast && appointment.patientId && (
             <Button size="sm" variant="outline" asChild>
-              <Link
-                href={`/portal/doctor/patients/${appointment.patientId}`}
-              >
+              <Link href={`/portal/doctor/patients/${appointment.patientId}`}>
                 <User className="mr-1.5 h-3.5 w-3.5" />
                 Patient file
               </Link>
@@ -486,42 +491,15 @@ function AppointmentCard({ appointment, tab, updating, onStatusChange }) {
   );
 }
 
-/* ══════════ Sub-components ══════════ */
-
 function StatusPill({ status }) {
   const map = {
-    SCHEDULED: {
-      label: "Scheduled",
-      icon: Clock,
-      class: "bg-muted text-muted-foreground",
-    },
-    CONFIRMED: {
-      label: "Confirmed",
-      icon: CheckCircle2,
-      class: "bg-brand-soft text-brand-soft-foreground",
-    },
-    CHECKED_IN: {
-      label: "Checked in",
-      icon: Stethoscope,
-      class: "bg-brand text-brand-foreground",
-    },
-    COMPLETED: {
-      label: "Completed",
-      icon: CheckCircle2,
-      class: "bg-muted text-muted-foreground",
-    },
-    CANCELLED: {
-      label: "Cancelled",
-      icon: XCircle,
-      class: "bg-destructive/10 text-destructive",
-    },
-    NO_SHOW: {
-      label: "No show",
-      icon: AlertCircle,
-      class: "bg-destructive/10 text-destructive",
-    },
+    SCHEDULED: { label: "Scheduled", icon: Clock, class: "bg-muted text-muted-foreground" },
+    CONFIRMED: { label: "Confirmed", icon: CheckCircle2, class: "bg-brand-soft text-brand-soft-foreground" },
+    CHECKED_IN: { label: "Checked in", icon: Stethoscope, class: "bg-brand text-brand-foreground" },
+    COMPLETED: { label: "Completed", icon: CheckCircle2, class: "bg-muted text-muted-foreground" },
+    CANCELLED: { label: "Cancelled", icon: XCircle, class: "bg-destructive/10 text-destructive" },
+    NO_SHOW: { label: "No show", icon: AlertCircle, class: "bg-destructive/10 text-destructive" },
   };
-
   const config = map[status] || map.SCHEDULED;
   const Icon = config.icon;
 
@@ -560,22 +538,10 @@ function MiniStat({ label, value, sub, accent, muted }) {
 
 function EmptyState({ tab }) {
   const copy = {
-    today: {
-      title: "No appointments today",
-      desc: "Enjoy your free day.",
-    },
-    upcoming: {
-      title: "No upcoming appointments",
-      desc: "New bookings will appear here.",
-    },
-    past: {
-      title: "No past appointments",
-      desc: "Completed consultations will appear here.",
-    },
-    cancelled: {
-      title: "No cancelled appointments",
-      desc: "You haven't cancelled any appointments.",
-    },
+    today: { title: "No appointments today", desc: "Enjoy your free day." },
+    upcoming: { title: "No upcoming appointments", desc: "New bookings will appear here." },
+    past: { title: "No past appointments", desc: "Completed consultations will appear here." },
+    cancelled: { title: "No cancelled appointments", desc: "You haven't cancelled any appointments." },
   };
   const c = copy[tab] || copy.today;
 
@@ -589,8 +555,6 @@ function EmptyState({ tab }) {
     </div>
   );
 }
-
-/* ══════════ Helpers ══════════ */
 
 function toIsoDate(date) {
   const y = date.getFullYear();
@@ -624,17 +588,11 @@ function getMeridiem(time) {
 
 function getConfirmMessage(nextStatus) {
   switch (nextStatus) {
-    case "CANCELLED":
-      return "Cancel this appointment? This cannot be undone.";
-    case "NO_SHOW":
-      return "Mark this patient as no-show?";
-    case "COMPLETED":
-      return "Mark this consultation as completed?";
-    case "CHECKED_IN":
-      return "Check in this patient for consultation?";
-    case "CONFIRMED":
-      return "Confirm this appointment?";
-    default:
-      return null;
+    case "CANCELLED": return "Cancel this appointment? This cannot be undone.";
+    case "NO_SHOW": return "Mark this patient as no-show?";
+    case "COMPLETED": return "Mark this consultation as completed?";
+    case "CHECKED_IN": return "Check in this patient for consultation?";
+    case "CONFIRMED": return "Confirm this appointment?";
+    default: return null;
   }
 }
