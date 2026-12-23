@@ -18,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import com.medcore.features.appointment.dto.response.AppointmentActivityResponse;
 
 @RestController
 @RequestMapping("/api/v1/appointments")
@@ -302,5 +303,14 @@ public class AppointmentController {
         return ResponseEntity.ok(
                 appointmentService.getMyAppointments(page, size, sortBy, sortDir)
         );
+    }
+    
+    @GetMapping("/{appointmentId}/activities")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'HOSPITAL_ADMIN', " +
+            "'RECEPTIONIST', 'DOCTOR', 'PATIENT')")
+    public ApiResponse<List<AppointmentActivityResponse>>
+    getAppointmentActivities(@PathVariable Long appointmentId) {
+
+        return appointmentService.getAppointmentActivities(appointmentId);
     }
 }

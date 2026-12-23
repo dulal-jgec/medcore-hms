@@ -5,6 +5,9 @@ spring:
   application:
     name: ${APP_NAME}
 
+  kafka:
+    bootstrap-servers: localhost:19092,localhost:19094,localhost:19096
+
   servlet:
     multipart:
       max-file-size: 5MB
@@ -15,6 +18,7 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
+
     hikari:
       maximum-pool-size: 5
       minimum-idle: 1
@@ -42,9 +46,9 @@ spring:
 
 springdoc:
   api-docs:
-    enabled: false
+    enabled: true
   swagger-ui:
-    enabled: false
+    enabled: true
 
 sendgrid:
   api-key: ${SENDGRID_API_KEY}
@@ -54,7 +58,6 @@ app:
     email: ${SUPER_ADMIN_EMAIL}
     password: ${SUPER_ADMIN_PASSWORD}
     phone: ${SUPER_ADMIN_PHONE}
-
   mail:
     from: ${MAIL_FROM}
 

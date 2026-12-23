@@ -1,7 +1,16 @@
+
 spring:
   config:
     activate:
       on-profile: prod
+
+  application:
+    name: ${APP_NAME}
+
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
 
   datasource:
     url: ${DB_URL}
@@ -9,24 +18,84 @@ spring:
     password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 30000
+      initialization-fail-timeout: -1
+
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USER:default}
+      password: ${REDIS_PASSWORD}
+
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: validate
-
     show-sql: false
-
     properties:
       hibernate:
         format_sql: false
 
   flyway:
-    baseline-on-migrate: true
+    enabled: true
+    baseline-on-migrate: false
+    baseline-version: 30
+    validate-on-migrate: true
+    clean-disabled: true
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+sendgrid:
+  api-key: ${SENDGRID_API_KEY}
+
+app:
+  super-admin:
+    email: ${SUPER_ADMIN_EMAIL}
+    password: ${SUPER_ADMIN_PASSWORD}
+    phone: ${SUPER_ADMIN_PHONE}
+
+  mail:
+    from: ${MAIL_FROM}
 
 jwt:
   secret: ${JWT_SECRET}
   access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION}
   refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION}
 
-  logging:
-    level:
-      org.hibernate.SQL: WARN
+razorpay:
+  key-id: ${RAZORPAY_KEY_ID}
+  key-secret: ${RAZORPAY_KEY_SECRET}
+  webhook-secret: ${RAZORPAY_WEBHOOK_SECRET}
+
+cloudinary:
+  cloud-name: ${CLOUDINARY_CLOUD_NAME}
+  api-key: ${CLOUDINARY_API_KEY}
+  api-secret: ${CLOUDINARY_API_SECRET}
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN
+    com.zaxxer.hikari.HikariConfig: WARN
+
+server:
+  port: ${PORT:${SERVER_PORT:8080}}
+
+  tomcat:
+    threads:
+      max: 20
+      min-spare: 2
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

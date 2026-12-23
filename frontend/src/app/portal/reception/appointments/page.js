@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -11,6 +11,7 @@ import {
   Loader2,
   PlayCircle,
   Plus,
+  RefreshCw,
   Stethoscope,
   UserRound,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { useAuthStore } from "@/store/auth-store";
 import {
   getAppointments,
   updateAppointmentStatus,
+  extractAppointmentItems,
 } from "@/services/appointment.service";
 
 const PAGE_SIZE = 100;
@@ -43,39 +45,35 @@ export default function ReceptionAppointmentsPage() {
   const [updatingId, setUpdatingId] = useState(null);
   const [tab, setTab] = useState("upcoming");
 
+  const reqIdRef = useRef(0);
+
+  const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
+    try {
+      setLoading(true);
+      setError("");
+
+      const result = await getAppointments({
+        page: 0,
+        size: PAGE_SIZE,
+        sortBy: "appointmentDate",
+        sortDir: "asc",
+      });
+
+      if (reqId !== reqIdRef.current) return;
+      setAppointments(extractAppointmentItems(result));
+    } catch (err) {
+      if (reqId !== reqIdRef.current) return;
+      setError(err.message || "Unable to load appointments.");
+    } finally {
+      if (reqId === reqIdRef.current) setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!initialized || !isAuthenticated) return;
-
-    let mounted = true;
-
-    async function load() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const result = await getAppointments({
-          page: 0,
-          size: PAGE_SIZE,
-          sortBy: "appointmentDate",
-          sortDir: "asc",
-        });
-
-        if (!mounted) return;
-        setAppointments(result.data?.items || result.data?.content || []);
-      } catch (err) {
-        if (!mounted) return;
-        setError(err.message || "Unable to load appointments.");
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-
     load();
-
-    return () => {
-      mounted = false;
-    };
-  }, [initialized, isAuthenticated]);
+  }, [initialized, isAuthenticated, load]);
 
   const today = toIsoDate(new Date());
 
@@ -132,7 +130,7 @@ export default function ReceptionAppointmentsPage() {
     }
   }
 
-  if (loading) {
+  if (loading && appointments.length === 0) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-brand" />
@@ -140,7 +138,7 @@ export default function ReceptionAppointmentsPage() {
     );
   }
 
-  if (error) {
+  if (error && appointments.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
@@ -150,6 +148,10 @@ export default function ReceptionAppointmentsPage() {
           Unable to load appointments
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">{error}</p>
+        <Button variant="outline" onClick={load} className="mt-6">
+          <RefreshCw className="mr-1.5 h-4 w-4" />
+          Retry
+        </Button>
       </div>
     );
   }
@@ -168,13 +170,28 @@ export default function ReceptionAppointmentsPage() {
             All appointments for your hospital.
           </p>
         </div>
-        <Button asChild size="lg">
-          <Link href="/portal/reception/appointments/new">
-            <Plus className="mr-1.5 h-4 w-4" />
-            New appointment
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="lg" onClick={load} disabled={loading}>
+            <RefreshCw
+              className={cn("mr-1.5 h-4 w-4", loading && "animate-spin")}
+            />
+            Refresh
+          </Button>
+          <Button asChild size="lg">
+            <Link href="/portal/reception/appointments/new">
+              <Plus className="mr-1.5 h-4 w-4" />
+              New appointment
+            </Link>
+          </Button>
+        </div>
       </div>
+
+      {error && appointments.length > 0 && (
+        <div className="mt-6 flex items-start gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-4">
         <MiniStat label="Today" value={buckets.today.length} accent />
@@ -292,7 +309,7 @@ function AppointmentCard({ appointment, isToday, updating, onStatusChange }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold tracking-tight">
-              {appointment.patientName}
+              {appointment.patientName || "Patient"}
             </h3>
             <StatusPill status={appointment.status} />
           </div>
@@ -300,11 +317,12 @@ function AppointmentCard({ appointment, isToday, updating, onStatusChange }) {
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <Stethoscope className="h-3.5 w-3.5" />
-              {appointment.doctorName}
+              {appointment.doctorName || "—"}
             </span>
             <span className="flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5" />
-              {formatTime(appointment.startTime)} – {formatTime(appointment.endTime)}
+              {formatTime(appointment.startTime)} –{" "}
+              {formatTime(appointment.endTime)}
             </span>
             <span className="flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5" />
@@ -316,8 +334,7 @@ function AppointmentCard({ appointment, isToday, updating, onStatusChange }) {
             </span>
             {appointment.patientId && (
               <span className="flex items-center gap-1.5">
-                <UserRound className="h-3.5 w-3.5" />
-                #{appointment.patientId}
+                <UserRound className="h-3.5 w-3.5" />#{appointment.patientId}
               </span>
             )}
           </div>

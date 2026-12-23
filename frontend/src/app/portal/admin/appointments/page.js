@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -13,10 +13,10 @@ import {
   Eye,
   Loader2,
   PlayCircle,
+  RefreshCw,
   Search,
   ShieldCheck,
   Stethoscope,
-  UserRound,
   X,
   XCircle,
 } from "lucide-react";
@@ -25,7 +25,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth-store";
-import { getAppointments } from "@/services/appointment.service";
+import {
+  getAppointments,
+  extractAppointmentItems,
+} from "@/services/appointment.service";
 
 const PAGE_SIZE = 100;
 
@@ -50,39 +53,35 @@ export default function AdminAppointmentsPage() {
   const [query, setQuery] = useState("");
   const [doctorFilter, setDoctorFilter] = useState("all");
 
+  const reqIdRef = useRef(0);
+
+  const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
+    try {
+      setLoading(true);
+      setError("");
+
+      const result = await getAppointments({
+        page: 0,
+        size: PAGE_SIZE,
+        sortBy: "appointmentDate",
+        sortDir: "desc",
+      });
+
+      if (reqId !== reqIdRef.current) return;
+      setAppointments(extractAppointmentItems(result));
+    } catch (err) {
+      if (reqId !== reqIdRef.current) return;
+      setError(err.message || "Failed to load appointments.");
+    } finally {
+      if (reqId === reqIdRef.current) setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!initialized || !isAuthenticated) return;
-
-    let mounted = true;
-
-    async function load() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const result = await getAppointments({
-          page: 0,
-          size: PAGE_SIZE,
-          sortBy: "appointmentDate",
-          sortDir: "desc",
-        });
-
-        if (!mounted) return;
-        setAppointments(result.data?.items || result.data?.content || []);
-      } catch (err) {
-        if (!mounted) return;
-        setError(err.message || "Failed to load appointments.");
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    }
-
     load();
-
-    return () => {
-      mounted = false;
-    };
-  }, [initialized, isAuthenticated]);
+  }, [initialized, isAuthenticated, load]);
 
   const today = toIsoDate(new Date());
 
@@ -102,9 +101,7 @@ export default function AdminAppointmentsPage() {
   }, [appointments]);
 
   const stats = useMemo(() => {
-    const todayList = appointments.filter(
-      (a) => a.appointmentDate === today
-    );
+    const todayList = appointments.filter((a) => a.appointmentDate === today);
     const inProgress = appointments.filter((a) => a.status === "CHECKED_IN");
     const upcoming = appointments.filter(
       (a) =>
@@ -172,7 +169,7 @@ export default function AdminAppointmentsPage() {
     setDoctorFilter("all");
   }
 
-  if (loading) {
+  if (loading && appointments.length === 0) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-brand" />
@@ -182,7 +179,6 @@ export default function AdminAppointmentsPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
-      {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-brand">
@@ -196,20 +192,36 @@ export default function AdminAppointmentsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-full border border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
-          <ShieldCheck className="h-3.5 w-3.5 text-brand" />
-          View-only · Admin cannot modify
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={load}
+            disabled={loading}
+            className="h-9"
+          >
+            <RefreshCw
+              className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")}
+            />
+            Refresh
+          </Button>
+          <div className="flex items-center gap-2 rounded-full border border-border bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
+            <ShieldCheck className="h-3.5 w-3.5 text-brand" />
+            View-only · Admin cannot modify
+          </div>
         </div>
       </div>
 
       {error && (
         <div className="mt-6 flex items-start gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error}</span>
+          <div className="flex-1">{error}</div>
+          <Button variant="outline" size="sm" onClick={load}>
+            Retry
+          </Button>
         </div>
       )}
 
-      {/* Stats */}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <MiniStat
           icon={CalendarCheck}
@@ -238,7 +250,6 @@ export default function AdminAppointmentsPage() {
         />
       </div>
 
-      {/* Filters */}
       <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -271,7 +282,6 @@ export default function AdminAppointmentsPage() {
         )}
       </div>
 
-      {/* Tabs */}
       <div className="mt-6 border-b border-border">
         <nav
           className="flex gap-6 overflow-x-auto"
@@ -313,7 +323,6 @@ export default function AdminAppointmentsPage() {
         {filtered.length} appointment{filtered.length !== 1 ? "s" : ""} found
       </p>
 
-      {/* List */}
       <div className="mt-6 space-y-3">
         {filtered.length > 0 ? (
           filtered.map((apt) => (
@@ -331,18 +340,14 @@ export default function AdminAppointmentsPage() {
   );
 }
 
-/* ══════════ Appointment Row ══════════ */
-
 function AppointmentRow({ apt, isToday }) {
   const date = new Date(apt.appointmentDate + "T00:00:00");
   const isInProgress = apt.status === "CHECKED_IN";
-  const isCancelled =
-    apt.status === "CANCELLED" || apt.status === "NO_SHOW";
+  const isCancelled = apt.status === "CANCELLED" || apt.status === "NO_SHOW";
 
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-card transition-all hover:border-brand/40 hover:shadow-sm">
       <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center">
-        {/* Date / Time box */}
         <div
           className={cn(
             "flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-xl border",
@@ -403,7 +408,6 @@ function AppointmentRow({ apt, isToday }) {
           )}
         </div>
 
-        {/* Info */}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold tracking-tight">
@@ -435,7 +439,6 @@ function AppointmentRow({ apt, isToday }) {
           )}
         </div>
 
-        {/* Actions */}
         <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-end">
           <Button size="sm" variant="outline" asChild>
             <Link href={`/portal/admin/appointments/${apt.id}`}>
@@ -449,42 +452,15 @@ function AppointmentRow({ apt, isToday }) {
   );
 }
 
-/* ══════════ Status Pill ══════════ */
-
 function StatusPill({ status }) {
   const map = {
-    SCHEDULED: {
-      label: "Scheduled",
-      icon: Clock,
-      class: "bg-muted text-muted-foreground",
-    },
-    CONFIRMED: {
-      label: "Confirmed",
-      icon: CheckCircle2,
-      class: "bg-brand-soft text-brand-soft-foreground",
-    },
-    CHECKED_IN: {
-      label: "In progress",
-      icon: PlayCircle,
-      class: "bg-brand text-brand-foreground",
-    },
-    COMPLETED: {
-      label: "Completed",
-      icon: CheckCircle2,
-      class: "bg-muted text-muted-foreground",
-    },
-    CANCELLED: {
-      label: "Cancelled",
-      icon: XCircle,
-      class: "bg-destructive/10 text-destructive",
-    },
-    NO_SHOW: {
-      label: "No show",
-      icon: AlertCircle,
-      class: "bg-destructive/10 text-destructive",
-    },
+    SCHEDULED: { label: "Scheduled", icon: Clock, class: "bg-muted text-muted-foreground" },
+    CONFIRMED: { label: "Confirmed", icon: CheckCircle2, class: "bg-brand-soft text-brand-soft-foreground" },
+    CHECKED_IN: { label: "In progress", icon: PlayCircle, class: "bg-brand text-brand-foreground" },
+    COMPLETED: { label: "Completed", icon: CheckCircle2, class: "bg-muted text-muted-foreground" },
+    CANCELLED: { label: "Cancelled", icon: XCircle, class: "bg-destructive/10 text-destructive" },
+    NO_SHOW: { label: "No show", icon: AlertCircle, class: "bg-destructive/10 text-destructive" },
   };
-
   const config = map[status] || map.SCHEDULED;
   const Icon = config.icon;
 
@@ -500,8 +476,6 @@ function StatusPill({ status }) {
     </span>
   );
 }
-
-/* ══════════ Mini Stat ══════════ */
 
 function MiniStat({ icon: Icon, label, value, sub, accent }) {
   return (
@@ -522,8 +496,6 @@ function MiniStat({ icon: Icon, label, value, sub, accent }) {
     </div>
   );
 }
-
-/* ══════════ Empty State ══════════ */
 
 function EmptyState({ tab, hasFilters, onClear }) {
   const copy = {
@@ -556,8 +528,6 @@ function EmptyState({ tab, hasFilters, onClear }) {
     </div>
   );
 }
-
-/* ══════════ Helpers ══════════ */
 
 function toIsoDate(date) {
   const y = date.getFullYear();

@@ -56,6 +56,15 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import com.medcore.features.appointment.event.AppointmentEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import java.time.Instant;
+import java.util.UUID;
+import com.medcore.features.appointment.repository.AppointmentActivityRepository;
+import com.medcore.features.appointment.dto.response.AppointmentActivityResponse;
+import org.springframework.security.access.AccessDeniedException;
+
+
 
 @Service
 @RequiredArgsConstructor
@@ -73,8 +82,8 @@ public class AppointmentServiceImpl
     private final AppointmentMapper appointmentMapper;
     private final TenantContextService tenantContextService;
     private final UserRepository userRepository;
-
-
+    private final ApplicationEventPublisher eventPublisher;
+    private final AppointmentActivityRepository activityRepository;
      
 
             @Override
@@ -284,6 +293,15 @@ public class AppointmentServiceImpl
 
         Appointment savedAppointment =
                 appointmentRepository.save(appointment);
+        
+        eventPublisher.publishEvent(new AppointmentEvent(
+                UUID.randomUUID(),
+                savedAppointment.getId(),
+                savedAppointment.getHospital().getId(),
+                "APPOINTMENT_CREATED",
+                savedAppointment.getStatus().name(),
+                Instant.now()
+        ));
 
         log.info(
                 "Appointment created: appointmentId={}, hospitalId={}, doctorId={}, patientId={}, appointmentDate={}, startTime={}, endTime={}",
@@ -761,6 +779,19 @@ public class AppointmentServiceImpl
                 appointmentRepository.save(
                         appointment
                 );
+        
+        if (newStatus == AppointmentStatus.CONFIRMED ||
+        	    newStatus == AppointmentStatus.CANCELLED) {
+
+        	    eventPublisher.publishEvent(new AppointmentEvent(
+        	            UUID.randomUUID(),
+        	            savedAppointment.getId(),
+        	            savedAppointment.getHospital().getId(),
+        	            "APPOINTMENT_" + newStatus.name(),
+        	            newStatus.name(),
+        	            Instant.now()
+        	    ));
+        	}
 
 
         return ApiResponse
@@ -816,6 +847,15 @@ public class AppointmentServiceImpl
         appointmentRepository.save(
                 appointment
         );
+        
+        eventPublisher.publishEvent(new AppointmentEvent(
+                UUID.randomUUID(),
+                appointment.getId(),
+                appointment.getHospital().getId(),
+                "APPOINTMENT_CANCELLED",
+                appointment.getStatus().name(),
+                Instant.now()
+        ));
 
 
         return ApiResponse
@@ -1384,5 +1424,70 @@ public class AppointmentServiceImpl
                             + newStatus
             );
         }
+    }
+    
+    @Override
+    @Transactional(readOnly = true)
+    public ApiResponse<List<AppointmentActivityResponse>>
+    getAppointmentActivities(Long appointmentId) {
+
+        Appointment appointment = appointmentRepository
+                .findByIdAndDeletedAtIsNull(appointmentId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Appointment not found"));
+
+        RoleName role = getCurrentRole();
+
+        switch (role) {
+
+            case PATIENT -> {
+                if (!appointment.getPatient().getId()
+                        .equals(getCurrentPatient().getId())) {
+                    throw new AccessDeniedException("Access denied");
+                }
+            }
+
+            case DOCTOR -> {
+                if (!appointment.getDoctor().getId()
+                        .equals(getCurrentDoctor().getId())
+                        || !appointment.getHospital().getId()
+                        .equals(tenantContextService.getCurrentHospitalId())) {
+                    throw new AccessDeniedException("Access denied");
+                }
+            }
+
+            case HOSPITAL_ADMIN, RECEPTIONIST -> {
+                if (!appointment.getHospital().getId()
+                        .equals(tenantContextService.getCurrentHospitalId())) {
+                    throw new AccessDeniedException("Access denied");
+                }
+            }
+
+            case SUPER_ADMIN -> {
+                // Global access allowed
+            }
+
+            default -> throw new AccessDeniedException("Access denied");
+        }
+
+        List<AppointmentActivityResponse> activities = activityRepository
+                .findByAppointmentIdAndHospitalIdOrderByOccurredAtAscIdAsc(
+                        appointmentId,
+                        appointment.getHospital().getId()
+                )
+                .stream()
+                .map(activity -> AppointmentActivityResponse.builder()
+                        .id(activity.getId())
+                        .eventType(activity.getEventType())
+                        .status(activity.getStatus())
+                        .occurredAt(activity.getOccurredAt())
+                        .build())
+                .toList();
+
+        return ApiResponse.<List<AppointmentActivityResponse>>builder()
+                .success(true)
+                .message("Appointment activities fetched successfully")
+                .data(activities)
+                .build();
     }
 }

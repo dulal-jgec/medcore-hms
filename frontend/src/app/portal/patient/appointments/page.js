@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -11,6 +11,7 @@ import {
   Loader2,
   MapPin,
   Plus,
+  RefreshCw,
   Stethoscope,
   UserRound,
   XCircle,
@@ -18,11 +19,12 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth-store";
 
-import { getMyPatientProfile } from "@/services/patient.service";
 import {
   cancelAppointment,
   getMyAppointments,
+  extractAppointmentItems,
 } from "@/services/appointment.service";
 
 const PAGE_SIZE = 100;
@@ -34,49 +36,46 @@ const TABS = [
 ];
 
 export default function PatientAppointmentsPage() {
-  const [patient, setPatient] = useState(null);
-  const [appointments, setAppointments] = useState([]);
+  const initialized = useAuthStore((s) => s.initialized);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
+  const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [cancellingId, setCancellingId] = useState(null);
   const [tab, setTab] = useState("upcoming");
 
-  useEffect(() => {
-    let mounted = true;
+  const reqIdRef = useRef(0);
 
-    async function load() {
-      try {
-        setLoading(true);
-        setError("");
+  // No need for getMyPatientProfile() — backend /appointments/me resolves
+  // the patient from JWT. Avoids a blocking dependency on profile endpoint.
+  const load = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
+    try {
+      setLoading(true);
+      setError("");
 
-        const [profileRes, appointmentsRes] = await Promise.all([
-          getMyPatientProfile(),
-          getMyAppointments({ page: 0, size: PAGE_SIZE }),
-        ]);
+      const result = await getMyAppointments({
+        page: 0,
+        size: PAGE_SIZE,
+        sortBy: "appointmentDate",
+        sortDir: "desc",
+      });
 
-        if (!mounted) return;
-
-        setPatient(profileRes.data);
-        setAppointments(
-          appointmentsRes.data?.items ||
-            appointmentsRes.data?.content ||
-            []
-        );
-      } catch (err) {
-        if (!mounted) return;
-        setError(err.message || "Unable to load appointments.");
-      } finally {
-        if (mounted) setLoading(false);
-      }
+      if (reqId !== reqIdRef.current) return;
+      setAppointments(extractAppointmentItems(result));
+    } catch (err) {
+      if (reqId !== reqIdRef.current) return;
+      setError(err.message || "Unable to load appointments.");
+    } finally {
+      if (reqId === reqIdRef.current) setLoading(false);
     }
-
-    load();
-
-    return () => {
-      mounted = false;
-    };
   }, []);
+
+  useEffect(() => {
+    if (!initialized || !isAuthenticated) return;
+    load();
+  }, [initialized, isAuthenticated, load]);
 
   const today = toIsoDate(new Date());
 
@@ -139,7 +138,7 @@ export default function PatientAppointmentsPage() {
     }
   }
 
-  if (loading) {
+  if (loading && appointments.length === 0) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-brand" />
@@ -147,7 +146,7 @@ export default function PatientAppointmentsPage() {
     );
   }
 
-  if (error || !patient) {
+  if (error && appointments.length === 0) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10 text-destructive">
@@ -156,9 +155,11 @@ export default function PatientAppointmentsPage() {
         <h1 className="mt-5 text-xl font-semibold">
           Unable to load appointments
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {error || "Patient profile is missing."}
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{error}</p>
+        <Button variant="outline" onClick={load} className="mt-6">
+          <RefreshCw className="mr-1.5 h-4 w-4" />
+          Retry
+        </Button>
       </div>
     );
   }
@@ -177,13 +178,28 @@ export default function PatientAppointmentsPage() {
             View, reschedule, or book new appointments with your doctors.
           </p>
         </div>
-        <Button asChild size="lg">
-          <Link href="/hospitals">
-            <Plus className="mr-1.5 h-4 w-4" />
-            Book appointment
-          </Link>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="lg" onClick={load} disabled={loading}>
+            <RefreshCw
+              className={cn("mr-1.5 h-4 w-4", loading && "animate-spin")}
+            />
+            Refresh
+          </Button>
+          <Button asChild size="lg">
+            <Link href="/hospitals">
+              <Plus className="mr-1.5 h-4 w-4" />
+              Book appointment
+            </Link>
+          </Button>
+        </div>
       </div>
+
+      {error && appointments.length > 0 && (
+        <div className="mt-6 flex items-start gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="mt-8 border-b border-border">
         <nav
@@ -309,7 +325,7 @@ function AppointmentCard({ appointment, tab, cancelling, onCancel }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold tracking-tight">
-              {appointment.doctorName}
+              {appointment.doctorName || "Doctor"}
             </h3>
             <StatusPill status={appointment.status} />
           </div>
@@ -353,7 +369,7 @@ function AppointmentCard({ appointment, tab, cancelling, onCancel }) {
         </div>
 
         <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-end">
-          {isUpcoming && (
+          {isUpcoming && appointment.status !== "CHECKED_IN" && (
             <Button
               size="sm"
               variant="outline"
@@ -391,38 +407,13 @@ function AppointmentCard({ appointment, tab, cancelling, onCancel }) {
 
 function StatusPill({ status }) {
   const map = {
-    SCHEDULED: {
-      label: "Scheduled",
-      icon: Clock,
-      class: "bg-muted text-muted-foreground",
-    },
-    CONFIRMED: {
-      label: "Confirmed",
-      icon: CheckCircle2,
-      class: "bg-brand-soft text-brand-soft-foreground",
-    },
-    CHECKED_IN: {
-      label: "Checked in",
-      icon: Stethoscope,
-      class: "bg-brand text-brand-foreground",
-    },
-    COMPLETED: {
-      label: "Completed",
-      icon: CheckCircle2,
-      class: "bg-muted text-muted-foreground",
-    },
-    CANCELLED: {
-      label: "Cancelled",
-      icon: XCircle,
-      class: "bg-destructive/10 text-destructive",
-    },
-    NO_SHOW: {
-      label: "No show",
-      icon: AlertCircle,
-      class: "bg-destructive/10 text-destructive",
-    },
+    SCHEDULED: { label: "Scheduled", icon: Clock, class: "bg-muted text-muted-foreground" },
+    CONFIRMED: { label: "Confirmed", icon: CheckCircle2, class: "bg-brand-soft text-brand-soft-foreground" },
+    CHECKED_IN: { label: "Checked in", icon: Stethoscope, class: "bg-brand text-brand-foreground" },
+    COMPLETED: { label: "Completed", icon: CheckCircle2, class: "bg-muted text-muted-foreground" },
+    CANCELLED: { label: "Cancelled", icon: XCircle, class: "bg-destructive/10 text-destructive" },
+    NO_SHOW: { label: "No show", icon: AlertCircle, class: "bg-destructive/10 text-destructive" },
   };
-
   const config = map[status] || map.SCHEDULED;
   const Icon = config.icon;
 
@@ -441,18 +432,9 @@ function StatusPill({ status }) {
 
 function EmptyState({ tab }) {
   const copy = {
-    upcoming: {
-      title: "No upcoming appointments",
-      desc: "Book an appointment to get started.",
-    },
-    past: {
-      title: "No past appointments",
-      desc: "Your completed appointments will appear here.",
-    },
-    cancelled: {
-      title: "No cancelled appointments",
-      desc: "You haven't cancelled any appointments.",
-    },
+    upcoming: { title: "No upcoming appointments", desc: "Book an appointment to get started." },
+    past: { title: "No past appointments", desc: "Your completed appointments will appear here." },
+    cancelled: { title: "No cancelled appointments", desc: "You haven't cancelled any appointments." },
   };
   const c = copy[tab] || copy.upcoming;
 
